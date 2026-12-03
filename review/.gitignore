@@ -1,0 +1,5 @@
+raw/*.mp4
+raw/*.mp3
+*.ref.jpg
+*.rms.txt
+_fonts/

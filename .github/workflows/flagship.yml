@@ -1,0 +1,90 @@
+name: Flagship invitations
+
+# Paints, films and scores the five flagship sample invitations with real AI (fal.ai).
+# Results go to the samples-review branch for checking; "publish" copies approved samples to the website.
+# Needs the FAL_KEY repository secret.
+on:
+  workflow_dispatch:
+    inputs:
+      samples:
+        description: 'Samples (all, or comma list: royal-punjabi, european-chateau, cinematic-birthday, santorini-destination, cloud-baby-shower)'
+        default: 'all'
+      shots:
+        description: 'Shots to make (all, or comma list)'
+        default: 'all'
+      redo:
+        description: 'Shots to regenerate, e.g. royal-punjabi:entrance,envelope'
+        default: ''
+      max_usd:
+        description: 'Spending cap in US dollars (total across all runs)'
+        default: '70'
+      publish:
+        description: 'Copy reviewed samples to the live website (yes/no)'
+        default: 'no'
+
+permissions:
+  contents: write
+  actions: write
+
+concurrency:
+  group: flagship
+  cancel-in-progress: false
+
+jobs:
+  make:
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Tools
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg fonts-dejavu-core > /dev/null
+      - name: Get earlier results
+        run: |
+          git config user.name "LockIn Studio Bot"
+          git config user.email "studio-bot@users.noreply.github.com"
+          if git ls-remote --exit-code origin samples-review > /dev/null; then
+            git fetch --depth=1 origin samples-review
+            git worktree add review FETCH_HEAD
+          else
+            mkdir -p review
+          fi
+      - name: Generate
+        if: github.event.inputs.publish != 'yes'
+        env:
+          FAL_KEY: ${{ secrets.FAL_KEY }}
+          SAMPLES: ${{ github.event.inputs.samples }}
+          SHOTS: ${{ github.event.inputs.shots }}
+          REDO: ${{ github.event.inputs.redo }}
+          MAX_USD: ${{ github.event.inputs.max_usd }}
+          OUT: review
+        run: node scripts/flagship/run.mjs
+      - name: Save results for review
+        if: always() && github.event.inputs.publish != 'yes'
+        run: |
+          cd review
+          printf 'raw/*.mp4\nraw/*.mp3\n*.ref.jpg\n*.rms.txt\n_fonts/\n' > .gitignore
+          git checkout --orphan next 2>/dev/null || git checkout -B next
+          git add -A
+          git commit -q -m "Flagship review $(date -u +%F' '%H:%M)" || true
+          git push -f origin next:samples-review
+      - name: Publish to the website
+        if: github.event.inputs.publish == 'yes'
+        run: |
+          for d in review/*/; do
+            s=$(basename "$d"); [ -f "$d/manifest.json" ] || continue
+            case ",${{ github.event.inputs.samples }}," in *",all,"*|*",$s,"*) ;; *) continue;; esac
+            rm -rf "web/samples/$s"; mkdir -p "web/samples/$s"
+            cp -r "$d/web" "web/samples/$s/web"
+            node -e "const m=require('./$d/manifest.json');require('fs').writeFileSync('web/samples/$s/manifest.json',JSON.stringify(m.player,null,1))"
+          done
+          ls web/samples
+          git add web/samples
+          git commit -q -m "Publish flagship invitations" && git push origin HEAD:main || echo "Nothing to publish"
+          gh workflow run pages.yml --ref main
+        env:
+          GH_TOKEN: ${{ github.token }}

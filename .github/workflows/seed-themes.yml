@@ -1,0 +1,25 @@
+name: Paint starter themes
+
+# Run once from the Actions tab after setup. Paints the public theme gallery (about US$15 of AI usage for all 14).
+on:
+  workflow_dispatch:
+    inputs:
+      only:
+        description: 'Paint only themes whose name contains this (leave empty for all)'
+        required: false
+        default: ''
+
+jobs:
+  paint:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Paint
+        env:
+          ADMIN_CODE: ${{ secrets.ADMIN_CODE }}
+          ONLY: ${{ github.event.inputs.only }}
+        run: node scripts/seed-themes.mjs
