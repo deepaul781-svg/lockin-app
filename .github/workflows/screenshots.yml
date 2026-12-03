@@ -30,7 +30,9 @@ jobs:
           pick() { xcrun simctl list devices available -j | python3 -c "
           import json,sys
           d=json.load(sys.stdin)['devices']
-          rts=sorted(d.items(), key=lambda kv: [int(x) for x in __import__('re').findall(r'\d+', kv[0])], reverse=True)
+          import os
+          sdk=os.environ.get('SDKV','').replace('.','-')
+          rts=sorted(d.items(), key=lambda kv: (0 if sdk and kv[0].endswith('iOS-'+sdk) else 1))
           for pref in sys.argv[1:]:
               for r,l in rts:
                   if 'iOS' not in r: continue
@@ -51,6 +53,7 @@ jobs:
             xcrun simctl bootstatus "$U" -b
             sleep 20
             xcrun simctl status_bar "$U" override --time "9:41" --batteryState charged --batteryLevel 100 --wifiBars 3 --cellularBars 4 || true
+            set +e
             shoot "$U" "$P-1-home"   -shot home
             shoot "$U" "$P-2-create" -shot create
             shoot "$U" "$P-3-event"  -shot event
@@ -59,6 +62,7 @@ jobs:
             shoot "$U" "$P-6-wall"   -shot event -scrollTo wall
             xcrun simctl shutdown "$U"
           }
+          export SDKV=$(xcrun --sdk iphonesimulator --show-sdk-version); echo "Simulator SDK $SDKV"
           IPHONE=$(pick "iPhone 17 Pro Max" "iPhone 16 Pro Max" "iPhone 16 Plus" "iPhone 1")
           IPAD=$(pick "iPad Pro 13" "iPad Pro (12.9" "iPad Air 13" "iPad Pro")
           run_device "$IPHONE" iphone
