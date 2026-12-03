@@ -4,8 +4,8 @@ import Foundation
 /// Leave `supabaseURL` empty to run in demo mode (events are saved on this phone only).
 enum Config {
     static let appName = "LockIn"
-    static let supabaseURL = ""        // e.g. "https://abcd1234.supabase.co"
-    static let supabaseAnonKey = ""    // the "anon public" / publishable key
+    static let supabaseURL = "https://afvnbkomugjthqpomflr.supabase.co"
+    static let supabaseAnonKey = "sb_publishable_gravxAOSHbvll-ynGZpsdw_l0zy7TR2"  // publishable key (safe to be public)
     static let siteURL = "https://deepaul781-svg.github.io/lockin-app/"  // where the website lives (must end with /)
 
     static var isDemo: Bool { supabaseURL.isEmpty }

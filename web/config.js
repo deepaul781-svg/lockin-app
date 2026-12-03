@@ -3,7 +3,7 @@
 window.LOCKIN_CONFIG = {
   APP_NAME: "LockIn",
   TAGLINE: "Party invites, Aussie style",
-  SUPABASE_URL: "",       // e.g. "https://abcd1234.supabase.co"
-  SUPABASE_ANON_KEY: "",  // the "anon public" / publishable key (safe to be public)
+  SUPABASE_URL: "https://afvnbkomugjthqpomflr.supabase.co",
+  SUPABASE_ANON_KEY: "sb_publishable_gravxAOSHbvll-ynGZpsdw_l0zy7TR2", // publishable key (safe to be public)
   IOS_APP_URL: ""         // App Store link once the iPhone app is live
 };
