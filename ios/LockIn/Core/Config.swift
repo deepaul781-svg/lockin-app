@@ -8,9 +8,16 @@ enum Config {
     static let supabaseAnonKey = "sb_publishable_gravxAOSHbvll-ynGZpsdw_l0zy7TR2"  // publishable key (safe to be public)
     static let siteURL = "https://deepaul781-svg.github.io/lockin-app/"  // where the website lives (must end with /)
 
-    static var isDemo: Bool { supabaseURL.isEmpty || ProcessInfo.processInfo.arguments.contains("-demo") }
-    /// Used only by the screenshot workflow: opens a sample event on launch.
-    static var screenshotMode: Bool { ProcessInfo.processInfo.arguments.contains("-screenshotEvent") }
+    static var isDemo: Bool { supabaseURL.isEmpty || shot != nil || ProcessInfo.processInfo.arguments.contains("-demo") }
+
+    /// Screenshot workflow only: `-shot home|create|event` and optional `-scrollTo byo|sweep|wall`.
+    static var shot: String? { arg("-shot") }
+    static var scrollTarget: String? { arg("-scrollTo") }
+    private static func arg(_ name: String) -> String? {
+        let a = ProcessInfo.processInfo.arguments
+        guard let i = a.firstIndex(of: name), i + 1 < a.count else { return nil }
+        return a[i + 1]
+    }
 
     static func eventURL(_ slug: String) -> URL {
         URL(string: "\(siteURL)e.html?s=\(slug)")!

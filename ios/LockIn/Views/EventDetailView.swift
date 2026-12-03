@@ -22,6 +22,7 @@ struct EventDetailView: View {
     @State private var busy = false
 
     var body: some View {
+        ScrollViewReader { proxy in
         ScrollView {
             if let e = event {
                 content(e)
@@ -60,6 +61,12 @@ struct EventDetailView: View {
                     .transition(.move(edge: .bottom).combined(with: .opacity))
             }
         }
+        .task(id: event?.slug) {
+            guard event != nil, let target = Config.scrollTarget else { return }
+            try? await Task.sleep(for: .seconds(1))
+            withAnimation { proxy.scrollTo(target, anchor: .top) }
+        }
+        }
         .confirmationDialog("Delete this event for everyone?", isPresented: $confirmDelete, titleVisibility: .visible) {
             Button("Delete event", role: .destructive) { Task { await deleteEvent() } }
         } message: {
@@ -83,10 +90,10 @@ struct EventDetailView: View {
                     }
                     .frame(minWidth: 320, idealWidth: 380, maxWidth: 400)
                     VStack(spacing: 14) {
-                        guestsSection(e)
-                        byoSection(e)
-                        sweepSection(e)
-                        wallSection(e)
+                        guestsSection(e).id("guests")
+                        byoSection(e).id("byo")
+                        sweepSection(e).id("sweep")
+                        wallSection(e).id("wall")
                         hostSection(e)
                     }
                     .frame(maxWidth: 620)
@@ -98,10 +105,10 @@ struct EventDetailView: View {
                 VStack(spacing: 14) {
                     cardSection(e)
                     shareSection(e)
-                    guestsSection(e)
-                    byoSection(e)
-                    sweepSection(e)
-                    wallSection(e)
+                    guestsSection(e).id("guests")
+                    byoSection(e).id("byo")
+                    sweepSection(e).id("sweep")
+                    wallSection(e).id("wall")
                     hostSection(e)
                 }
                 .padding(.horizontal, 18)

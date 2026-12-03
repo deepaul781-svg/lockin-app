@@ -10,7 +10,7 @@ struct HomeView: View {
         NavigationStack(path: $path) {
             ScrollView {
                 VStack(alignment: .leading, spacing: 18) {
-                    if Config.isDemo {
+                    if Config.isDemo && Config.shot == nil {
                         Text("Demo mode: events are saved on this phone only until the database is connected.")
                             .font(.footnote)
                             .padding(12)
@@ -72,15 +72,31 @@ struct HomeView: View {
                 EventDetailView(hosted: e)
             }
             .task {
-                guard Config.screenshotMode, path.isEmpty else { return }
-                let e = NewEvent(title: "Arvo BBQ at Deep's", hostName: "Deep", startsAt: Date().addingTimeInterval(86_400 * 3),
-                                 location: "12 Beach Rd, Glenelg SA", details: "BYO drinks. Bring a chair 🪑",
-                                 theme: "bbq", items: ["Snags", "Ice", "Salad", "Tomato sauce"], chipIn: "$20 for meat · PayID 0400 000 000",
-                                 sweepEnabled: true, classic: false)
-                if let r = try? await API.shared.createEvent(e) {
-                    let h = HostedEvent(slug: r.slug, hostToken: r.hostToken, title: e.title, startsAt: e.startsAt, theme: e.theme)
+                guard let shot = Config.shot, path.isEmpty, store.events.isEmpty || shot != "home" else { return }
+                func make(_ title: String, _ theme: String, days: Double, items: [String], sweep: Bool = false) async -> HostedEvent? {
+                    let e = NewEvent(title: title, hostName: "Deep", startsAt: Date().addingTimeInterval(86_400 * days),
+                                     location: "12 Beach Rd, Glenelg SA", details: "BYO drinks. Bring a chair 🪑 Dogs welcome 🐶",
+                                     theme: theme, items: items, chipIn: "$20 for meat · PayID 0400 000 000",
+                                     sweepEnabled: sweep, classic: false)
+                    guard let r = try? await API.shared.createEvent(e) else { return nil }
+                    API.shared.seedShowcase(r.slug, hostToken: r.hostToken, sweep: sweep)
+                    let h = HostedEvent(slug: r.slug, hostToken: r.hostToken, title: title, startsAt: e.startsAt, theme: theme)
                     store.save(h)
-                    path.append(h)
+                    return h
+                }
+                switch shot {
+                case "home":
+                    _ = await make("Melbourne Cup Lunch", "cup", days: 9, items: ["Bubbles"], sweep: true)
+                    _ = await make("Chrissy Drinks", "chrissy", days: 6, items: ["Prawns"])
+                    _ = await make("Grand Final Day", "footy", days: 4, items: ["Pies"])
+                    _ = await make("Arvo BBQ at Deep's", "bbq", days: 2, items: ["Snags"])
+                case "create":
+                    creating = true
+                default:
+                    if let h = await make("Arvo BBQ at Deep's", "bbq", days: 3,
+                                          items: ["Snags", "Ice", "Salad", "Tomato sauce", "Bread", "Esky drinks"], sweep: true) {
+                        path.append(h)
+                    }
                 }
             }
             .sheet(isPresented: $creating) {

@@ -70,6 +70,12 @@ final class API {
         _ = try await rpc("delete_event", ["p_slug": slug, "p_host_token": hostToken])
     }
 
+    /// Fills a demo event with sample guests, claims, comments and a sweep (screenshots only).
+    func seedShowcase(_ slug: String, hostToken: String, sweep: Bool) {
+        guard Config.isDemo else { return }
+        demo.seedShowcase(slug, host: hostToken, sweep: sweep)
+    }
+
     // MARK: networking
 
     private func event(_ fn: String, _ args: [String: Any]) async throws -> EventView {
@@ -233,6 +239,26 @@ private final class DemoBackend {
     func delete(_ slug: String, host: String) throws {
         let e = try get(slug); try requireHost(e, host)
         var all = db; all[e.slug] = nil; db = all
+    }
+
+    func seedShowcase(_ slug: String, host: String, sweep: Bool) {
+        guard var e = try? get(slug) else { return }
+        let mates: [(String, String, Int)] = [("Sam", "going", 1), ("Mia", "going", 0), ("Jack", "going", 2), ("Priya", "going", 0),
+                                              ("Tom", "maybe", 0), ("Aisha", "going", 1), ("Liam", "going", 0), ("Zoe", "no", 0)]
+        for (i, m) in mates.enumerated() {
+            e.rsvps.append(RSVP(tok: "guest-\(i)-showcase-token", name: m.0, status: m.1, plusOnes: m.2))
+        }
+        let claims = ["Sam", "Priya", "Jack"]
+        for i in e.items.indices where i < claims.count {
+            e.items[i].claimedBy = claims[i]; e.items[i].tok = "guest-showcase-\(i)"
+        }
+        e.comments = [
+            Comment(name: "Sam", body: "Bringing the good snags 🌭", createdAt: DateParse.string(Date())),
+            Comment(name: "Mia", body: "Who's bringing the pav? 🍰", createdAt: DateParse.string(Date())),
+            Comment(name: "Jack", body: "Esky's packed. Lock it in 🔒", createdAt: DateParse.string(Date()))
+        ]
+        save(e)
+        if sweep { try? self.sweep(slug, host: host, runners: 24) }
     }
 
     private func save(_ e: DEvent) { var all = db; all[e.slug] = e; db = all }
