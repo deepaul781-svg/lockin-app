@@ -71,6 +71,18 @@ struct HomeView: View {
             .navigationDestination(for: HostedEvent.self) { e in
                 EventDetailView(hosted: e)
             }
+            .task {
+                guard Config.screenshotMode, path.isEmpty else { return }
+                let e = NewEvent(title: "Arvo BBQ at Deep's", hostName: "Deep", startsAt: Date().addingTimeInterval(86_400 * 3),
+                                 location: "12 Beach Rd, Glenelg SA", details: "BYO drinks. Bring a chair 🪑",
+                                 theme: "bbq", items: ["Snags", "Ice", "Salad", "Tomato sauce"], chipIn: "$20 for meat · PayID 0400 000 000",
+                                 sweepEnabled: true, classic: false)
+                if let r = try? await API.shared.createEvent(e) {
+                    let h = HostedEvent(slug: r.slug, hostToken: r.hostToken, title: e.title, startsAt: e.startsAt, theme: e.theme)
+                    store.save(h)
+                    path.append(h)
+                }
+            }
             .sheet(isPresented: $creating) {
                 CreateEventView { created in
                     creating = false
