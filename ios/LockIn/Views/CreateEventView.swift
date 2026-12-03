@@ -20,7 +20,7 @@ struct CreateEventView: View {
     @State private var saving = false
     @State private var error: String?
 
-    private let columns = Array(repeating: GridItem(.flexible(), spacing: 8), count: 4)
+    private let columns = [GridItem(.adaptive(minimum: 76, maximum: 120), spacing: 8)]
 
     var body: some View {
         NavigationStack {
@@ -95,6 +95,8 @@ struct CreateEventView: View {
                     Text("Free. No account needed.").font(.caption).foregroundStyle(Brand.ink2).frame(maxWidth: .infinity)
                 }
                 .padding(20)
+                .frame(maxWidth: 640)
+                .frame(maxWidth: .infinity)
             }
             .scrollDismissesKeyboard(.interactively)
             .background(Brand.cream.ignoresSafeArea())

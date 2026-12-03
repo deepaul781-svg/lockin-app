@@ -4,6 +4,7 @@ struct HomeView: View {
     @EnvironmentObject private var store: HostStore
     @State private var path: [HostedEvent] = []
     @State private var creating = false
+    @Environment(\.horizontalSizeClass) private var hSize
 
     var body: some View {
         NavigationStack(path: $path) {
@@ -20,7 +21,7 @@ struct HomeView: View {
                     VStack(spacing: 10) {
                         Text("🔥🏉🐎🎄🏖️").font(.system(size: 30))
                         Text("Party invites,\nAussie style.")
-                            .font(.display(36))
+                            .font(.display(hSize == .regular ? 52 : 36))
                             .multilineTextAlignment(.center)
                         Text("Make an invite in 30 seconds. Drop the link in the group chat. Mates tap **Lock it in**, no app needed.")
                             .font(.subheadline)
@@ -60,6 +61,8 @@ struct HomeView: View {
                         .padding(.top, 12)
                 }
                 .padding(20)
+                .frame(maxWidth: 760)
+                .frame(maxWidth: .infinity)
             }
             .background(Brand.cream.ignoresSafeArea())
             .foregroundStyle(Brand.ink)
@@ -81,6 +84,7 @@ struct HomeView: View {
     private func section(_ title: String, _ list: [HostedEvent]) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             Text(title).font(.display(20))
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 300), spacing: 10)], spacing: 10) {
             ForEach(list) { e in
                 NavigationLink(value: e) {
                     HStack(spacing: 12) {
@@ -100,6 +104,7 @@ struct HomeView: View {
                     .overlay(RoundedRectangle(cornerRadius: 18).stroke(Brand.silver))
                 }
                 .buttonStyle(.plain)
+            }
             }
         }
     }

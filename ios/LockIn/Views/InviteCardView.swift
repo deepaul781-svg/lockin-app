@@ -97,3 +97,22 @@ struct InviteCardView: View {
         return renderer.uiImage
     }
 }
+
+/// Shows the invitation card at whatever width the screen or window allows (up to `maxWidth`),
+/// keeping its proportions. Shrinks on small phones, grows on iPad, and follows window resizing.
+struct ResponsiveCard: View {
+    let event: EventView
+    var format: InviteCardView.Format
+    var maxWidth: CGFloat = 360
+
+    var body: some View {
+        GeometryReader { g in
+            InviteCardView(event: event, format: format, width: g.size.width)
+                .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+                .shadow(color: Brand.ink.opacity(0.12), radius: 14, y: 6)
+        }
+        .aspectRatio(1 / format.ratio, contentMode: .fit)
+        .frame(maxWidth: maxWidth)
+        .frame(maxWidth: .infinity)
+    }
+}
