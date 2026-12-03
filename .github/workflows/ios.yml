@@ -72,7 +72,11 @@ jobs:
           ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
         run: |
           mkdir -p "$HOME/private_keys"
-          printf '%s' "$ASC_KEY_P8" > "$HOME/private_keys/AuthKey_${ASC_KEY_ID}.p8"
+          # Rebuild a clean PEM from whatever was pasted (tolerates missing dashes, CRLF, spaces)
+          BODY=$(printf '%s' "$ASC_KEY_P8" | tr -d '\r' | sed -E 's/-*(BEGIN|END) PRIVATE KEY-*//g' | tr -d ' \n\t')
+          KEY="$HOME/private_keys/AuthKey_${ASC_KEY_ID}.p8"
+          { echo "-----BEGIN PRIVATE KEY-----"; echo "$BODY" | fold -w 64; echo "-----END PRIVATE KEY-----"; } > "$KEY"
+          openssl pkey -in "$KEY" -noout && echo "API key looks valid" || { echo "::error::ASC_KEY_P8 secret is not a valid .p8 key"; exit 1; }
       - name: Archive
         run: |
           xcodebuild archive \
