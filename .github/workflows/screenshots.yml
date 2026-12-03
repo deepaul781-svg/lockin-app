@@ -30,8 +30,9 @@ jobs:
           pick() { xcrun simctl list devices available -j | python3 -c "
           import json,sys
           d=json.load(sys.stdin)['devices']
+          rts=sorted(d.items(), key=lambda kv: [int(x) for x in __import__('re').findall(r'\d+', kv[0])], reverse=True)
           for pref in sys.argv[1:]:
-              for r,l in d.items():
+              for r,l in rts:
                   if 'iOS' not in r: continue
                   for x in l:
                       if x['name'].startswith(pref): print(x['udid']); sys.exit()
@@ -40,7 +41,7 @@ jobs:
             U=$1; L=$2; shift 2
             xcrun simctl terminate "$U" com.aulxapps.lockin 2>/dev/null || true
             xcrun simctl uninstall "$U" com.aulxapps.lockin 2>/dev/null || true
-            xcrun simctl install "$U" "$APP"
+            for t in 1 2 3 4; do xcrun simctl install "$U" "$APP" && break; echo "install retry $t"; sleep 15; done
             xcrun simctl launch "$U" com.aulxapps.lockin "$@"; sleep 9
             xcrun simctl io "$U" screenshot "shots/$L.png"
           }
@@ -48,6 +49,7 @@ jobs:
             U=$1; P=$2
             xcrun simctl boot "$U" || true
             xcrun simctl bootstatus "$U" -b
+            sleep 20
             xcrun simctl status_bar "$U" override --time "9:41" --batteryState charged --batteryLevel 100 --wifiBars 3 --cellularBars 4 || true
             shoot "$U" "$P-1-home"   -shot home
             shoot "$U" "$P-2-create" -shot create
