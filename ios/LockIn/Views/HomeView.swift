@@ -52,6 +52,12 @@ struct HomeView: View {
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 30)
                     }
+
+                    Text("An **aulxapps** app · Made in Australia 🇦🇺")
+                        .font(.caption)
+                        .foregroundStyle(Brand.ink2)
+                        .frame(maxWidth: .infinity)
+                        .padding(.top, 12)
                 }
                 .padding(20)
             }
