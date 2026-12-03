@@ -56,10 +56,11 @@ jobs:
             set +e
             shoot "$U" "$P-1-home"   -shot home
             shoot "$U" "$P-2-create" -shot create
-            shoot "$U" "$P-3-event"  -shot event
             shoot "$U" "$P-4-byo"    -shot event -scrollTo byo
             shoot "$U" "$P-5-sweep"  -shot event -scrollTo sweep
             shoot "$U" "$P-6-wall"   -shot event -scrollTo wall
+            sleep 20
+            shoot "$U" "$P-3-event"  -shot event
             xcrun simctl shutdown "$U"
           }
           export SDKV=$(xcrun --sdk iphonesimulator --show-sdk-version); echo "Simulator SDK $SDKV"

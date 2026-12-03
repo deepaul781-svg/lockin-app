@@ -74,7 +74,8 @@ struct HomeView: View {
             .task {
                 guard let shot = Config.shot, path.isEmpty, store.events.isEmpty || shot != "home" else { return }
                 @MainActor func make(_ title: String, _ theme: String, days: Double, items: [String], sweep: Bool = false) async -> HostedEvent? {
-                    let e = NewEvent(title: title, hostName: "Deep", startsAt: Date().addingTimeInterval(86_400 * days),
+                    let day = Calendar.current.date(byAdding: .day, value: Int(days), to: Calendar.current.startOfDay(for: Date()))!
+                    let e = NewEvent(title: title, hostName: "Deep", startsAt: Calendar.current.date(bySettingHour: 16, minute: 0, second: 0, of: day)!,
                                      location: "12 Beach Rd, Glenelg SA", details: "BYO drinks. Bring a chair 🪑 Dogs welcome 🐶",
                                      theme: theme, items: items, chipIn: "$20 for meat · PayID 0400 000 000",
                                      sweepEnabled: sweep, classic: false)
