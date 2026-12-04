@@ -72,7 +72,7 @@ a{color:var(--ink)}
 .env.crack .seal .h2{transform:translate(10%,6%) rotate(14deg)}
 .env.open .seal{opacity:0;transform:translate(-50%,-30%) scale(.8)}
 .env.open .tapring,.env.crack .tapring{display:none}
-.env.open .flap{transform:rotateX(180deg);z-index:1}
+.env.open .flap{transform:scaleY(-1);z-index:1}  /* a flat flip about the hinge: same look as a 3D turn, and Safari draws it */
 .env.open .card{transform:translateY(-58%)}
 .env.open .to{opacity:0;transition:opacity .3s}
 .env.open{animation:none}
