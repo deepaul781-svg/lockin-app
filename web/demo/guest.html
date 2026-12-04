@@ -519,7 +519,7 @@ details.demo .b[aria-pressed=true]{background:var(--sage2);border-color:#6f9a83}
     try {
       const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([ics], { type: "text/calendar" })); a.download = "mia-and-theo.ics";
       document.body.appendChild(a); a.click(); a.remove();
-      toast("Calendar file saved. If nothing happened, use the Google Calendar link.", 6000);
+      toast("If no calendar file appeared, use the Google Calendar button. Some browsers and previews block downloads.", 7000);
     } catch (e) { toast("Your browser blocked the calendar file. Opening Google Calendar instead."); }
     const g = "https://calendar.google.com/calendar/render?action=TEMPLATE&text=" + encodeURIComponent("Mia & Theo's wedding") + "&dates=" + f(EV.start) + "/" + f(EV.end) + "&location=" + encodeURIComponent(EV.venue + ", " + EV.address);
     $("#cal").insertAdjacentHTML("afterend", $("#gcal") ? "" : `<a class="b" id="gcal" target="_blank" rel="noopener" href="${esc(g)}">Google Calendar</a>`);
