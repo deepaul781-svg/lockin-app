@@ -15,6 +15,10 @@ final class API {
     }()
     private lazy var demo = DemoBackend()
 
+    /// The token the host's own reply is filed under for a given host token (matches supabase/schema.sql).
+    static func hostReplyToken(_ hostToken: String) -> String { "host-" + hostToken }
+
+    /// Older versions filed the host's reply under one token per phone; kept so those replies still match.
     var guestToken: String {
         if let t = UserDefaults.standard.string(forKey: "lk_guest") { return t }
         let t = randomHex(16)
@@ -29,25 +33,28 @@ final class API {
             "title": e.title, "host_name": e.hostName, "starts_at": DateParse.string(e.startsAt),
             "location": e.location, "details": e.details, "theme": e.theme, "items": e.items,
             "chip_in": e.chipIn, "sweep_enabled": e.sweepEnabled, "rsvp_style": e.classic ? "classic" : "aussie",
-            "guest_token": guestToken
+            "tz": e.timeZone
         ]
         if Config.isDemo { return try demo.create(p) }
         return try decoder.decode(Created.self, from: try await rpc("create_event", ["p": p]))
     }
 
-    func getEvent(_ slug: String, hostToken: String?) async throws -> EventView {
-        if Config.isDemo { return try demo.view(slug, guest: guestToken, host: hostToken) }
-        return try await event("get_event", ["p_slug": slug, "p_guest_token": guestToken, "p_host_token": hostToken.map { $0 as Any } ?? NSNull()])
+    /// The token this phone uses for its own reply and claims on a hosted event.
+    func replyToken(for e: HostedEvent) -> String { e.replyToken ?? guestToken }
+
+    func getEvent(_ slug: String, hostToken: String?, token: String) async throws -> EventView {
+        if Config.isDemo { return try demo.view(slug, guest: token, host: hostToken) }
+        return try await event("get_event", ["p_slug": slug, "p_guest_token": token, "p_host_token": hostToken.map { $0 as Any } ?? NSNull()])
     }
 
-    func rsvp(_ slug: String, name: String, status: String, plusOnes: Int) async throws {
-        if Config.isDemo { try demo.rsvp(slug, guest: guestToken, name: name, status: status, plusOnes: plusOnes); return }
-        _ = try await rpc("rsvp", ["p_slug": slug, "p_guest_token": guestToken, "p_name": name, "p_status": status, "p_plus_ones": plusOnes])
+    func rsvp(_ slug: String, token: String, name: String, status: String, plusOnes: Int) async throws {
+        if Config.isDemo { try demo.rsvp(slug, guest: token, name: name, status: status, plusOnes: plusOnes); return }
+        _ = try await rpc("rsvp", ["p_slug": slug, "p_guest_token": token, "p_name": name, "p_status": status, "p_plus_ones": plusOnes])
     }
 
-    func claim(_ slug: String, item: String, name: String) async throws {
-        if Config.isDemo { try demo.claim(slug, guest: guestToken, item: item, name: name); return }
-        _ = try await rpc("claim_item", ["p_slug": slug, "p_guest_token": guestToken, "p_item": item, "p_name": name])
+    func claim(_ slug: String, token: String, item: String, name: String) async throws {
+        if Config.isDemo { try demo.claim(slug, guest: token, item: item, name: name); return }
+        _ = try await rpc("claim_item", ["p_slug": slug, "p_guest_token": token, "p_item": item, "p_name": name])
     }
 
     func comment(_ slug: String, name: String, body: String) async throws {
@@ -108,7 +115,7 @@ func randomHex(_ bytes: Int) -> String {
 
 // MARK: - Demo store (mirrors supabase/schema.sql rules)
 
-private final class DemoBackend {
+final class DemoBackend {
     struct RSVP: Codable { var tok: String; var name: String; var status: String; var plusOnes: Int }
     struct DItem: Codable { var id: String; var name: String; var claimedBy: String?; var tok: String? }
     struct DEvent: Codable {
@@ -118,6 +125,7 @@ private final class DemoBackend {
         var items: [DItem]
         var rsvps: [RSVP]
         var comments: [Comment]
+        var tz: String? = nil
     }
 
     private let key = "lk_demo_db"
@@ -158,8 +166,9 @@ private final class DemoBackend {
                        location: clean(p["location"], 160), theme: (p["theme"] as? String) ?? "bbq",
                        rsvpStyle: (p["rsvp_style"] as? String) ?? "aussie", chipIn: clean(p["chip_in"], 120),
                        sweepEnabled: (p["sweep_enabled"] as? Bool) ?? false, sweep: nil, items: [], rsvps: [], comments: [])
+        e.tz = (p["tz"] as? String).flatMap { TimeZone(identifier: $0)?.identifier }
         addItems(&e, (p["items"] as? [String]) ?? [])
-        e.rsvps.append(RSVP(tok: (p["guest_token"] as? String) ?? "", name: host, status: "going", plusOnes: 0))
+        e.rsvps.append(RSVP(tok: API.hostReplyToken(token), name: host, status: "going", plusOnes: 0))
         var all = db; all[slug] = e; db = all
         return Created(slug: slug, hostToken: token)
     }
@@ -177,13 +186,15 @@ private final class DemoBackend {
                            no: e.rsvps.filter { $0.status == "no" }.count),
             guests: e.rsvps.map { Guest(name: $0.name, status: $0.status, plusOnes: $0.plusOnes) },
             items: e.items.map { Item(id: $0.id, name: $0.name, claimedBy: $0.claimedBy, mine: $0.tok != nil && $0.tok == guest) },
-            comments: Array(e.comments.suffix(100)))
+            comments: Array(e.comments.suffix(100)), tz: e.tz)
     }
 
     func rsvp(_ slug: String, guest: String, name: String, status: String, plusOnes: Int) throws {
         var e = try get(slug)
         let n = clean(name, 40)
         if n.isEmpty { throw APIError(message: "Add your name") }
+        if guest.count < 16 { throw APIError(message: "Bad guest token") }
+        if !["going", "maybe", "no"].contains(status) { throw APIError(message: "Bad status") }
         let row = RSVP(tok: guest, name: n, status: status, plusOnes: max(0, min(5, plusOnes)))
         if let i = e.rsvps.firstIndex(where: { $0.tok == guest }) { e.rsvps[i] = row } else { e.rsvps.append(row) }
         save(e)
@@ -216,6 +227,7 @@ private final class DemoBackend {
         if let v = f["title"] as? String, !clean(v, 80).isEmpty { e.title = clean(v, 80) }
         if let v = f["details"] as? String { e.details = String(v.prefix(1000)) }
         if let v = f["starts_at"] as? String { e.startsAt = v }
+        if let v = f["tz"] as? String, let z = TimeZone(identifier: v) { e.tz = z.identifier }
         if let v = f["location"] as? String { e.location = clean(v, 160) }
         if let v = f["theme"] as? String { e.theme = v }
         if let v = f["chip_in"] as? String { e.chipIn = clean(v, 120) }

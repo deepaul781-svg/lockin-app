@@ -134,7 +134,7 @@ struct EventDetailView: View {
     private func shareSection(_ e: EventView) -> some View {
         CardBox(title: "Send it to the group chat") {
             ShareLink(item: Config.eventURL(e.slug),
-                      message: Text("You're invited to \(e.title) \(e.themeInfo.emoji) \(e.date.aussieShort). Tap to RSVP:")) {
+                      message: Text("You're invited to \(e.title) \(e.themeInfo.emoji) \(e.whenShort). Tap to RSVP:")) {
                 Label("Share invite link", systemImage: "square.and.arrow.up").font(.headline).frame(maxWidth: .infinity, minHeight: 50)
             }
             .buttonStyle(PrimaryButton())
@@ -189,7 +189,7 @@ struct EventDetailView: View {
                     }
                     Spacer()
                     Button(item.mine ? "✓ Mine" : item.claimedBy == nil ? "I'll bring it" : "Taken") {
-                        run { try await API.shared.claim(e.slug, item: item.id, name: store.myName.isEmpty ? e.hostName : store.myName) }
+                        run { try await API.shared.claim(e.slug, token: API.shared.replyToken(for: hosted), item: item.id, name: store.myName.isEmpty ? e.hostName : store.myName) }
                     }
                     .font(.caption.weight(.bold))
                     .buttonStyle(.bordered)
@@ -306,7 +306,7 @@ struct EventDetailView: View {
 
     private func load() async {
         do {
-            let e = try await API.shared.getEvent(hosted.slug, hostToken: hosted.hostToken)
+            let e = try await API.shared.getEvent(hosted.slug, hostToken: hosted.hostToken, token: API.shared.replyToken(for: hosted))
             let first = event == nil
             if e != event {
                 event = e
@@ -317,7 +317,7 @@ struct EventDetailView: View {
                 runners = e.sweep?.runners ?? 24
             }
             loadError = nil
-            store.save(HostedEvent(slug: hosted.slug, hostToken: hosted.hostToken, title: e.title, startsAt: e.date, theme: e.theme))
+            store.save(HostedEvent(slug: hosted.slug, hostToken: hosted.hostToken, title: e.title, startsAt: e.date, theme: e.theme, tz: e.tz))
         } catch {
             if event == nil { loadError = error.localizedDescription }
             if error.localizedDescription == "Event not found" { store.remove(hosted.slug) }
@@ -362,7 +362,7 @@ struct EventDetailView: View {
     }
 
     private func openWhatsApp(_ e: EventView) {
-        let text = "You're invited to \(e.title) \(e.themeInfo.emoji) \(e.date.aussieShort). Tap to RSVP: \(Config.eventURL(e.slug).absoluteString)"
+        let text = "You're invited to \(e.title) \(e.themeInfo.emoji) \(e.whenShort). Tap to RSVP: \(Config.eventURL(e.slug).absoluteString)"
         var comps = URLComponents(string: "https://wa.me/")!
         comps.queryItems = [URLQueryItem(name: "text", value: text)]
         if let url = comps.url { openURL(url) }

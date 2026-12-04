@@ -145,7 +145,8 @@ struct CreateEventView: View {
         Task {
             do {
                 let r = try await API.shared.createEvent(e)
-                let hosted = HostedEvent(slug: r.slug, hostToken: r.hostToken, title: finalTitle, startsAt: date, theme: theme.id)
+                let hosted = HostedEvent(slug: r.slug, hostToken: r.hostToken, title: finalTitle, startsAt: date, theme: theme.id,
+                                         tz: e.timeZone, replyToken: API.hostReplyToken(r.hostToken))
                 store.save(hosted)
                 onCreated(hosted)
             } catch {

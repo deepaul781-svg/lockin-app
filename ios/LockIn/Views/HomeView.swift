@@ -81,7 +81,8 @@ struct HomeView: View {
                                      sweepEnabled: sweep, classic: false)
                     guard let r = try? await API.shared.createEvent(e) else { return nil }
                     API.shared.seedShowcase(r.slug, hostToken: r.hostToken, sweep: sweep)
-                    let h = HostedEvent(slug: r.slug, hostToken: r.hostToken, title: title, startsAt: e.startsAt, theme: theme)
+                    let h = HostedEvent(slug: r.slug, hostToken: r.hostToken, title: title, startsAt: e.startsAt, theme: theme,
+                                        tz: e.timeZone, replyToken: API.hostReplyToken(r.hostToken))
                     store.save(h)
                     return h
                 }
@@ -123,7 +124,7 @@ struct HomeView: View {
                             .background(Theme.of(e.theme).gradient, in: RoundedRectangle(cornerRadius: 14))
                         VStack(alignment: .leading, spacing: 2) {
                             Text(e.title).font(.headline).lineLimit(1)
-                            Text(e.startsAt.aussieShort).font(.subheadline).foregroundStyle(Brand.ink2)
+                            Text(e.startsAt.aussieShort(in: e.tz.flatMap(TimeZone.init(identifier:)))).font(.subheadline).foregroundStyle(Brand.ink2)
                         }
                         Spacer()
                         Image(systemName: "chevron.right").foregroundStyle(Brand.silver)

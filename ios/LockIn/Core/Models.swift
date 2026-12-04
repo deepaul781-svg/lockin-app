@@ -18,8 +18,14 @@ struct EventView: Codable, Equatable {
     var guests: [Guest]
     var items: [Item]
     var comments: [Comment]
+    /// The party's own IANA time zone (e.g. "Australia/Adelaide"). Nil for invites made before it was stored.
+    var tz: String? = nil
 
     var date: Date { DateParse.iso(startsAt) ?? Date() }
+    var timeZone: TimeZone? { tz.flatMap(TimeZone.init(identifier:)) }
+    /// When it is, in the party's local time (with the zone name if this phone is elsewhere).
+    var whenLong: String { date.aussieLong(in: timeZone) }
+    var whenShort: String { date.aussieShort(in: timeZone) }
     var themeInfo: Theme { Theme.of(theme) }
     var labels: RSVPLabels { rsvpStyle == "classic" ? .classic : .aussie }
 }
@@ -65,6 +71,8 @@ struct NewEvent {
     var chipIn: String
     var sweepEnabled: Bool
     var classic: Bool
+    /// Where the party is happening; the picked date and time are read in this zone.
+    var timeZone: String = TimeZone.current.identifier
 }
 
 struct RSVPLabels {
@@ -85,10 +93,24 @@ enum DateParse {
 }
 
 extension Date {
-    var aussieLong: String {
-        formatted(.dateTime.weekday(.wide).day().month(.wide).hour().minute().locale(Locale(identifier: "en_AU")))
+    var aussieLong: String { aussieLong(in: nil) }
+    var aussieShort: String { aussieShort(in: nil) }
+
+    func aussieLong(in tz: TimeZone?, here: TimeZone = .current) -> String {
+        format(.dateTime.weekday(.wide).day().month(.wide).hour().minute(), tz, here)
     }
-    var aussieShort: String {
-        formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated).hour().minute().locale(Locale(identifier: "en_AU")))
+    func aussieShort(in tz: TimeZone?, here: TimeZone = .current) -> String {
+        format(.dateTime.weekday(.abbreviated).day().month(.abbreviated).hour().minute(), tz, here)
+    }
+    private func format(_ style: Date.FormatStyle, _ tz: TimeZone?, _ here: TimeZone) -> String {
+        var s = style.locale(Locale(identifier: "en_AU"))
+        let zone = tz ?? here
+        s.timeZone = zone
+        let text = formatted(s)
+        // Same clock reading here and there: no need to name the zone.
+        guard zone.secondsFromGMT(for: self) != here.secondsFromGMT(for: self) else { return text }
+        let style: NSTimeZone.NameStyle = zone.isDaylightSavingTime(for: self) ? .shortDaylightSaving : .shortStandard
+        let abbr = zone.localizedName(for: style, locale: Locale(identifier: "en_AU")) ?? zone.abbreviation(for: self) ?? zone.identifier
+        return "\(text) \(abbr)"
     }
 }

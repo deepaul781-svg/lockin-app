@@ -52,7 +52,7 @@ struct InviteCardView: View {
                 .lineLimit(3)
                 .minimumScaleFactor(0.5)
             VStack(spacing: 4 * u) {
-                Text("🗓 \(event.date.aussieLong)").font(.system(size: 15 * u, weight: .semibold))
+                Text("🗓 \(event.whenLong)").font(.system(size: 15 * u, weight: .semibold))
                 if !event.location.isEmpty {
                     Text("📍 \(event.location)").font(.system(size: 14 * u, weight: .medium)).lineLimit(2)
                 }

@@ -2,7 +2,7 @@ name: iOS
 
 on:
   push:
-    branches: [main]
+    branches: [main, develop]
     paths: ['ios/**', '.github/workflows/ios.yml']
   pull_request:
   workflow_dispatch:
@@ -41,6 +41,28 @@ jobs:
             -configuration Debug \
             -destination 'generic/platform=iOS Simulator' \
             CODE_SIGNING_ALLOWED=NO
+      - name: Unit tests (iPhone and iPad simulators)
+        run: |
+          pick() { xcrun simctl list devices available -j | python3 -c "
+          import json,sys
+          d=json.load(sys.stdin)['devices']
+          rts=sorted([r for r in d if 'iOS' in r], reverse=True)
+          for pref in sys.argv[1:]:
+              for r in rts:
+                  for x in d[r]:
+                      if x['name'].startswith(pref): print(x['udid']); sys.exit()
+          sys.exit(1)" "$@"; }
+          IPHONE=$(pick "iPhone 17" "iPhone 16" "iPhone")
+          IPAD=$(pick "iPad Air" "iPad Pro" "iPad")
+          echo "iPhone $IPHONE  iPad $IPAD"
+          set -o pipefail
+          xcodebuild test \
+            -project LockIn.xcodeproj \
+            -scheme LockIn \
+            -destination "id=$IPHONE" \
+            -destination "id=$IPAD" \
+            CODE_SIGNING_ALLOWED=NO 2>&1 | tee test.log | grep -E "Test Case|Executed|error:|\*\* TEST" || true
+          grep -q "\*\* TEST SUCCEEDED \*\*" test.log
 
   testflight:
     name: Archive & upload to TestFlight

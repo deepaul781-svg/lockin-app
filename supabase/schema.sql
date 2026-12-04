@@ -51,6 +51,10 @@ create table if not exists public.comments (
   created_at timestamptz not null default now()
 );
 
+-- Added Dec 2026: the event's own IANA time zone (e.g. Australia/Adelaide), so every
+-- guest sees the party's local time wherever they are. Null on older events.
+alter table public.events add column if not exists tz text;
+
 create index if not exists rsvps_event_idx on public.rsvps(event_id);
 create index if not exists items_event_idx on public.items(event_id);
 create index if not exists comments_event_idx on public.comments(event_id, created_at);
@@ -81,6 +85,12 @@ begin
   if not found then raise exception 'Event not found' using errcode = 'P0002'; end if;
   return e;
 end $$;
+
+-- A valid IANA zone name, or null.
+create or replace function public._tz(t text) returns text
+language sql stable as $$
+  select name from pg_timezone_names where name = left(btrim(coalesce(t, '')), 64) limit 1
+$$;
 
 create or replace function public._apply_items(p_event uuid, p_items jsonb) returns void
 language plpgsql set search_path = public as $$
@@ -116,7 +126,7 @@ begin
     exit when not exists (select 1 from public.events where slug = v_slug);
   end loop;
   v_token := encode(extensions.gen_random_bytes(18), 'hex');
-  insert into public.events(slug, host_token_hash, host_name, title, details, starts_at, location, theme, rsvp_style, chip_in, sweep_enabled)
+  insert into public.events(slug, host_token_hash, host_name, title, details, starts_at, location, theme, rsvp_style, chip_in, sweep_enabled, tz)
   values (
     v_slug, public._hash(v_token),
     public._clean(p->>'host_name', 40),
@@ -127,14 +137,14 @@ begin
     coalesce(nullif(public._clean(p->>'theme', 20), ''), 'bbq'),
     case when p->>'rsvp_style' = 'classic' then 'classic' else 'aussie' end,
     public._clean(p->>'chip_in', 120),
-    coalesce((p->>'sweep_enabled')::boolean, false)
+    coalesce((p->>'sweep_enabled')::boolean, false),
+    public._tz(p->>'tz')
   ) returning id into v_id;
   perform public._apply_items(v_id, p->'items');
-  -- the host is going to their own party (stored against their device's guest token)
-  if coalesce(length(p->>'guest_token'), 0) >= 16 then
-    insert into public.rsvps(event_id, guest_token_hash, name, status)
-    values (v_id, public._hash(p->>'guest_token'), public._clean(p->>'host_name', 40), 'going');
-  end if;
+  -- The host is going to their own party. Their reply is keyed to the host link itself
+  -- ('host-' || host token), so it is the same reply on every device the host uses.
+  insert into public.rsvps(event_id, guest_token_hash, name, status)
+  values (v_id, public._hash('host-' || v_token), public._clean(p->>'host_name', 40), 'going');
   return jsonb_build_object('slug', v_slug, 'host_token', v_token);
 end $$;
 
@@ -151,7 +161,7 @@ begin
   ) r;
   return jsonb_build_object(
     'slug', e.slug, 'title', e.title, 'host_name', e.host_name, 'details', e.details,
-    'starts_at', e.starts_at, 'location', e.location, 'theme', e.theme,
+    'starts_at', e.starts_at, 'tz', e.tz, 'location', e.location, 'theme', e.theme,
     'rsvp_style', e.rsvp_style, 'chip_in', e.chip_in,
     'sweep_enabled', e.sweep_enabled, 'sweep', e.sweep,
     'is_host', v_is_host, 'me', v_me,
@@ -231,6 +241,7 @@ begin
     title = coalesce(nullif(public._clean(p->>'title', 80), ''), title),
     details = case when p ? 'details' then left(btrim(p->>'details'), 1000) else details end,
     starts_at = coalesce((p->>'starts_at')::timestamptz, starts_at),
+    tz = case when p ? 'tz' then coalesce(public._tz(p->>'tz'), tz) else tz end,
     location = case when p ? 'location' then public._clean(p->>'location', 160) else location end,
     theme = coalesce(nullif(public._clean(p->>'theme', 20), ''), theme),
     chip_in = case when p ? 'chip_in' then public._clean(p->>'chip_in', 120) else chip_in end,

@@ -15,7 +15,7 @@
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="styles.css?v=2">
+<link rel="stylesheet" href="styles.css?v=3">
 </head>
 <body>
 <div class="wrap">
@@ -27,20 +27,34 @@
   <footer class="footer"><a href="./">Make your own invite — free</a> · <a href="privacy.html">Privacy</a><br>An <b>aulxapps</b> app</footer>
 </div>
 
-<script src="config.js?v=2"></script>
-<script src="app.js?v=2"></script>
-<script src="card.js?v=2"></script>
+<script src="config.js?v=3"></script>
+<script src="app.js?v=3"></script>
+<script src="card.js?v=3"></script>
 <script>
 (function () {
-  const { THEMES, LABELS, DEMO, api, hostEvents, myName, esc, fmtDate, fmtLong, initials, eventUrl, toast, copy, shareLink, whatsappUrl, icsFile, googleCalUrl, mapsUrl, weather, C } = LK;
+  const { THEMES, LABELS, DEMO, api, store, tokens, hostEvents, myName, esc, fmtDate, fmtLong, yourTime, initials, eventUrl, toast, copy, shareLink, whatsappUrl, icsFile, googleCalUrl, mapsUrl, weather, C } = LK;
   document.querySelectorAll("[data-app-name]").forEach(n => n.textContent = C.APP_NAME);
   if (DEMO) document.getElementById("demo").classList.remove("hidden");
 
   const params = new URLSearchParams(location.search);
   const slug = (params.get("s") || "").trim();
   const isNew = params.get("new") === "1";
-  const hashTok = new URLSearchParams(location.hash.slice(1)).get("host");
+  const hashP = new URLSearchParams(location.hash.slice(1));
+  const hashTok = hashP.get("host"), linkTok = hashP.get("g");
   let hostToken = hashTok || hostEvents.find(slug)?.host_token || null;
+  // A guest's private "change my reply" link (#g=) brings their reply to this device.
+  if (slug && linkTok && /^[0-9a-f]{32}$/.test(linkTok)) tokens.set(slug, linkTok);
+  let tok = slug ? tokens.initial(slug, hostToken) : null;
+  let checkedTok = false;
+  // Keep the address bar tidy and private: drop #g once it's saved on this device. If this
+  // browser can't save anything (some in-app browsers), keep it so a reload still knows you.
+  function syncHash() {
+    const h = new URLSearchParams();
+    if (hashTok) h.set("host", hashTok);
+    if (!store.persistent && ev?.me && !ev.is_host && tok) h.set("g", tok);
+    const want = h.toString() ? "#" + h.toString() : "";
+    if (location.hash !== want) history.replaceState(null, "", location.pathname + location.search + want);
+  }
   const app = document.getElementById("app");
   let ev = null, wx = null, plus = 0, editing = false, busy = false;
 
@@ -48,9 +62,20 @@
 
   async function load(quiet) {
     try {
-      ev = await api.getEvent(slug, hostToken);
-      if (ev.is_host && hostToken) hostEvents.save({ slug, host_token: hostToken, title: ev.title, starts_at: ev.starts_at, theme: ev.theme });
+      ev = await api.getEvent(slug, hostToken, tok);
+      if (!checkedTok) {
+        checkedTok = true;
+        if (hashTok && !ev.is_host) hostToken = null;
+        if (!ev.me && !tokens.get(slug)) {
+          // No reply under the token we tried: hosts reply via their host link, guests get a fresh private token.
+          const next = ev.is_host ? tokens.forHost(hostToken) : tokens.fresh();
+          if (next !== tok) { tok = next; if (ev.is_host) ev = await api.getEvent(slug, hostToken, tok); }
+        }
+        tokens.set(slug, tok);
+      }
+      if (ev.is_host && hostToken) hostEvents.save({ slug, host_token: hostToken, title: ev.title, starts_at: ev.starts_at, theme: ev.theme, tz: ev.tz });
       if (hashTok && !ev.is_host) hostToken = null;
+      syncHash();
       document.title = `${ev.title} · ${C.APP_NAME}`;
       if (!quiet || !editing) render();
       if (wx === null) { wx = false; weather(ev).then(w => { wx = w; if (w) render(); }); }
@@ -73,7 +98,8 @@
       <div class="small" style="font-weight:800;letter-spacing:.14em">YOU'RE INVITED</div>
       <div class="big" aria-hidden="true">${th.emoji}</div>
       <h1>${esc(ev.title)}</h1>
-      <div class="when">🗓 ${esc(fmtLong(ev.starts_at))}</div>
+      <div class="when">🗓 ${esc(fmtLong(ev.starts_at, ev))}</div>
+      ${yourTime(ev.starts_at, ev) ? `<div class="small">That's ${esc(yourTime(ev.starts_at, ev))}</div>` : ""}
       ${ev.location ? `<div class="where">📍 <a href="${mapsUrl(ev.location)}" target="_blank" rel="noopener">${esc(ev.location)}</a></div>` : ""}
       ${wx ? `<div class="wx">${wx.emoji} ${esc(wx.text)} · ${wx.max}°${wx.rain != null ? ` · ${wx.rain}% rain` : ""}</div>` : ""}
       <div class="by">Hosted by ${esc(ev.host_name)}</div>
@@ -88,7 +114,9 @@
       h += `<section class="card done"><div class="big">${msg[0]}</div><h2>${msg[1]}</h2>
         <p class="muted small" style="margin:0">${esc(ev.me.name)}${ev.me.plus_ones ? ` + ${ev.me.plus_ones}` : ""}</p>
         <div class="row" style="margin-top:14px"><button class="btn btn-soft" data-act="edit">Change RSVP</button>
-        <button class="btn btn-soft" data-act="cal">Add to calendar</button></div></section>`;
+        <button class="btn btn-soft" data-act="cal">Add to calendar</button></div>
+        ${ev.is_host ? "" : `<button class="btn btn-soft" style="margin-top:10px;width:100%" data-act="mylink" data-mylink="${esc(myLink())}">Change it from another device 🔗</button>
+        <div class="hint">Copies your private link. Anyone with it can change your reply, so keep it to yourself. No phone number or login needed.</div>`}</section>`;
     } else if (!past) {
       h += `<section class="card"><h2>Are you in?</h2>
         <label for="rname">Your name</label><input id="rname" maxlength="40" value="${esc(nameVal)}" placeholder="First name" autocomplete="given-name">
@@ -127,7 +155,7 @@
       h += `<section class="card"><h2>🐎 The sweep</h2>`;
       if (ev.sweep?.picks) {
         const mineName = ev.me?.name;
-        h += `<p class="muted small" style="margin:0">Drawn ${esc(fmtDate(ev.sweep.drawn_at))} · ${ev.sweep.runners} runners. Money stays offline 😉</p>
+        h += `<p class="muted small" style="margin:0">Drawn ${esc(fmtDate(ev.sweep.drawn_at, ev))} · ${ev.sweep.runners} runners. Money stays offline 😉</p>
           <div class="sweep">${ev.sweep.picks.map(p => `<div style="${p.name === mineName ? "background:#DDF3E6" : ""}"><b>${p.runner}</b>${esc(p.name)}</div>`).join("")}</div>`;
       } else h += `<p class="muted" style="margin:0">${esc(ev.host_name)} will draw the runners once everyone's locked in.</p>`;
       if (ev.is_host) h += `<div class="row" style="margin-top:12px"><input id="runners" type="number" min="2" max="40" value="${ev.sweep?.runners || 24}" aria-label="Number of runners" style="flex:0 0 90px"><button class="btn btn-mint" data-act="sweep">${ev.sweep ? "Redraw" : "Draw the sweep"}</button></div><div class="hint">Melbourne Cup usually has 24 runners. Everyone locked in gets a horse.</div>`;
@@ -162,6 +190,8 @@
     app.innerHTML = h;
   }
 
+  const myLink = () => `${eventUrl(slug)}#g=${tok}`;
+
   async function act(fn, okMsg) {
     if (busy) return; busy = true;
     try { await fn(); if (okMsg) toast(okMsg); await load(true); render(); }
@@ -177,12 +207,12 @@
       if (!name) { toast("Pop your name in first"); document.getElementById("rname").focus(); return; }
       myName.set(name);
       editing = false;
-      act(() => api.rsvp(slug, name, s, plus), s === "going" ? "Locked in! 🔒" : "Got it 👍");
+      act(() => api.rsvp(slug, tok, name, s, plus), s === "going" ? "Locked in! 🔒" : "Got it 👍");
     }
     else if (t.dataset.claim) {
       const name = ev.me?.name || myName.get() || document.getElementById("rname")?.value.trim();
       if (!name) { toast("RSVP first so mates know who's bringing it"); document.getElementById("rname")?.focus(); return; }
-      act(() => api.claimItem(slug, t.dataset.claim, name));
+      act(() => api.claimItem(slug, tok, t.dataset.claim, name));
     }
     else if (t.dataset.rm) act(() => api.updateEvent(slug, hostToken, { remove_item: t.dataset.rm }));
     else if (a === "edit") { editing = true; plus = ev.me?.plus_ones || 0; render(); }
@@ -190,6 +220,7 @@
     else if (a === "plusone") { plus = Math.min(5, plus + 1); document.getElementById("plus").textContent = plus; }
     else if (a === "share") shareLink(ev);
     else if (a === "copy") copy(eventUrl(slug));
+    else if (a === "mylink") copy(myLink());
     else if (a === "copyhost") copy(`${eventUrl(slug)}#host=${hostToken}`);
     else if (a === "cal") {
       const ios = /iPhone|iPad|Macintosh/.test(navigator.userAgent);

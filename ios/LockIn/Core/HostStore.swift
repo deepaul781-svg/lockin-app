@@ -7,6 +7,11 @@ struct HostedEvent: Codable, Hashable, Identifiable {
     var title: String
     var startsAt: Date
     var theme: String
+    /// The party's time zone. Nil for events saved by older versions.
+    var tz: String? = nil
+    /// Token the host's own reply is filed under. New events use the host link ("host-…"),
+    /// so the host is recognised on any device. Nil = older event, filed under this phone's guest token.
+    var replyToken: String? = nil
     var id: String { slug }
 }
 
@@ -34,6 +39,11 @@ final class HostStore: ObservableObject {
     }
 
     func save(_ e: HostedEvent) {
+        var e = e
+        if let old = events.first(where: { $0.slug == e.slug }) {
+            e.replyToken = e.replyToken ?? old.replyToken
+            e.tz = e.tz ?? old.tz
+        }
         events.removeAll { $0.slug == e.slug }
         events.insert(e, at: 0)
         persist()

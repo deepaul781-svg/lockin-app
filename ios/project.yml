@@ -54,3 +54,17 @@ targets:
           - UIInterfaceOrientationLandscapeRight
     scheme:
       shared: true
+      testTargets:
+        - LockInTests
+  LockInTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources:
+      - path: LockInTests
+    dependencies:
+      - target: LockIn
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.aulxapps.lockin.tests
+        GENERATE_INFOPLIST_FILE: YES
+        TARGETED_DEVICE_FAMILY: "1,2"

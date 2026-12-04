@@ -8,7 +8,9 @@ enum Config {
     static let supabaseAnonKey = "sb_publishable_gravxAOSHbvll-ynGZpsdw_l0zy7TR2"  // publishable key (safe to be public)
     static let siteURL = "https://deepaul781-svg.github.io/lockin-app/"  // where the website lives (must end with /)
 
-    static var isDemo: Bool { supabaseURL.isEmpty || shot != nil || ProcessInfo.processInfo.arguments.contains("-demo") }
+    /// Unit tests set this to use the on-phone store instead of the network.
+    nonisolated(unsafe) static var forceDemo = false
+    static var isDemo: Bool { forceDemo || supabaseURL.isEmpty || shot != nil || ProcessInfo.processInfo.arguments.contains("-demo") }
 
     /// Screenshot workflow only: `-shot home|create|event` and optional `-scrollTo byo|sweep|wall`.
     static var shot: String? { arg("-shot") }

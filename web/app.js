@@ -20,21 +20,43 @@
     classic: { going: "Going ✅", maybe: "Maybe", no: "Can't go", goingShort: "Going", maybeShort: "Maybe", noShort: "Can't go" }
   };
 
-  // ---------- local storage (wrapped: some browsers block it) ----------
+  // ---------- local storage (wrapped: some in-app browsers block it; fall back to memory) ----------
+  const mem = {};
+  const canStore = (() => { try { const k = "lk_probe"; localStorage.setItem(k, "1"); localStorage.removeItem(k); return true; } catch { return false; } })();
   const store = {
-    get(k, d) { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch { return d; } },
-    set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} }
+    persistent: canStore,
+    get(k, d) {
+      if (!canStore) return k in mem ? JSON.parse(mem[k]) : d;
+      try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch { return d; }
+    },
+    set(k, v) { mem[k] = JSON.stringify(v); if (canStore) try { localStorage.setItem(k, JSON.stringify(v)); } catch {} }
   };
   function randHex(n) { const a = new Uint8Array(n); crypto.getRandomValues(a); return [...a].map(b => b.toString(16).padStart(2, "0")).join(""); }
+  // Older replies were keyed to one token per browser; kept so existing replies still match.
   function guestToken() { let t = store.get("lk_guest"); if (!t) { t = randHex(16); store.set("lk_guest", t); } return t; }
   const myName = { get: () => store.get("lk_name", ""), set: v => store.set("lk_name", v) };
   const hostEvents = {
     all: () => store.get("lk_hosting", []),
     find: slug => hostEvents.all().find(e => e.slug === slug),
-    save(e) { const list = hostEvents.all().filter(x => x.slug !== e.slug); list.unshift(e); store.set("lk_hosting", list.slice(0, 50)); },
+    save(e) { const old = hostEvents.find(e.slug) || {}; const list = hostEvents.all().filter(x => x.slug !== e.slug); list.unshift({ ...old, ...e }); store.set("lk_hosting", list.slice(0, 50)); },
     remove(slug) { store.set("lk_hosting", hostEvents.all().filter(x => x.slug !== slug)); }
   };
-
+  // Invites hosted from this browser before per-invite tokens: the host's reply is under lk_guest.
+  if (!store.get("lk_v2")) { const l = hostEvents.all(); if (l.length) store.set("lk_hosting", l.map(e => ({ ...e, legacy_reply: true }))); store.set("lk_v2", 1); }
+  // One private token per invite. The host's own reply is keyed to their host link, so it
+  // follows them to any device. A guest can carry theirs to another device with a #g= link.
+  const tokens = {
+    get: slug => store.get("lk_tok", {})[slug] || null,
+    set(slug, t) { const m = store.get("lk_tok", {}); m[slug] = t; store.set("lk_tok", m); },
+    fresh: () => randHex(16),
+    forHost: hostToken => "host-" + hostToken,
+    // Which token to read with before we know whether this browser already replied.
+    initial(slug, hostToken) {
+      const t = tokens.get(slug); if (t) return t;
+      if (hostToken) { const h = hostEvents.find(slug); return h && h.legacy_reply ? guestToken() : tokens.forHost(hostToken); }
+      return store.get("lk_guest") || null;
+    }
+  };
   // ---------- API ----------
   async function rpc(fn, args) {
     if (DEMO) return demo[fn](args);
@@ -48,10 +70,10 @@
     return data;
   }
   const api = {
-    createEvent: p => rpc("create_event", { p: { ...p, guest_token: guestToken() } }),
-    getEvent: (slug, hostToken) => rpc("get_event", { p_slug: slug, p_guest_token: guestToken(), p_host_token: hostToken || null }),
-    rsvp: (slug, name, status, plusOnes) => rpc("rsvp", { p_slug: slug, p_guest_token: guestToken(), p_name: name, p_status: status, p_plus_ones: plusOnes }),
-    claimItem: (slug, itemId, name) => rpc("claim_item", { p_slug: slug, p_guest_token: guestToken(), p_item: itemId, p_name: name }),
+    createEvent: p => rpc("create_event", { p }),
+    getEvent: (slug, hostToken, tok) => rpc("get_event", { p_slug: slug, p_guest_token: tok || null, p_host_token: hostToken || null }),
+    rsvp: (slug, tok, name, status, plusOnes) => rpc("rsvp", { p_slug: slug, p_guest_token: tok, p_name: name, p_status: status, p_plus_ones: plusOnes }),
+    claimItem: (slug, tok, itemId, name) => rpc("claim_item", { p_slug: slug, p_guest_token: tok, p_item: itemId, p_name: name }),
     addComment: (slug, name, body) => rpc("add_comment", { p_slug: slug, p_name: name, p_body: body }),
     updateEvent: (slug, hostToken, p) => rpc("update_event", { p_slug: slug, p_host_token: hostToken, p }),
     drawSweep: (slug, hostToken, runners) => rpc("draw_sweep", { p_slug: slug, p_host_token: hostToken, p_runners: runners }),
@@ -78,7 +100,7 @@
       return {
         slug: e.slug, title: e.title, host_name: e.host_name, details: e.details, starts_at: e.starts_at,
         location: e.location, theme: e.theme, rsvp_style: e.rsvp_style, chip_in: e.chip_in,
-        sweep_enabled: e.sweep_enabled, sweep: e.sweep, is_host: !!hostTok && hostTok === e.host_token,
+        tz: e.tz || null, sweep_enabled: e.sweep_enabled, sweep: e.sweep, is_host: !!hostTok && hostTok === e.host_token,
         me: me ? { name: me.name, status: me.status, plus_ones: me.plus_ones } : null,
         counts: {
           going: e.rsvps.filter(r => r.status === "going").reduce((s, r) => s + 1 + r.plus_ones, 0),
@@ -100,16 +122,18 @@
         const e = {
           slug, host_token, host_name: clean(p.host_name, 40), title: clean(p.title, 80), details: String(p.details || "").trim().slice(0, 1000),
           starts_at: p.starts_at, location: clean(p.location, 160), theme: p.theme || "bbq", rsvp_style: p.rsvp_style === "classic" ? "classic" : "aussie",
-          chip_in: clean(p.chip_in, 120), sweep_enabled: !!p.sweep_enabled, sweep: null, items: [], rsvps: [], comments: []
+          chip_in: clean(p.chip_in, 120), sweep_enabled: !!p.sweep_enabled, sweep: null, items: [], rsvps: [], comments: [], tz: validTz(p.tz)
         };
         addItems(e, p.items);
-        e.rsvps.push({ tok: p.guest_token, name: e.host_name, status: "going", plus_ones: 0 });
+        e.rsvps.push({ tok: "host-" + host_token, name: e.host_name, status: "going", plus_ones: 0 });
         db.events[slug] = e; save(db);
         return delay({ slug, host_token });
       },
       get_event({ p_slug, p_guest_token, p_host_token }) { return delay(view(ev(load(), p_slug), p_guest_token, p_host_token)); },
       rsvp({ p_slug, p_guest_token, p_name, p_status, p_plus_ones }) {
         const db = load(), e = ev(db, p_slug), name = clean(p_name, 40) || fail("Add your name");
+        if (String(p_guest_token || "").length < 16) fail("Bad guest token");
+        if (!["going", "maybe", "no"].includes(p_status)) fail("Bad status");
         const r = e.rsvps.find(x => x.tok === p_guest_token);
         const row = { tok: p_guest_token, name, status: p_status, plus_ones: Math.max(0, Math.min(5, p_plus_ones | 0)) };
         if (r) Object.assign(r, row); else e.rsvps.push(row);
@@ -131,6 +155,7 @@
       update_event({ p_slug, p_host_token, p }) {
         const db = load(), e = ev(db, p_slug); host(e, p_host_token);
         ["title", "details", "starts_at", "location", "theme", "chip_in", "sweep_enabled"].forEach(k => { if (k in p) e[k] = p[k]; });
+        if ("tz" in p) e.tz = validTz(p.tz) || e.tz;
         addItems(e, p.items);
         if (p.remove_item) e.items = e.items.filter(i => i.id !== p.remove_item);
         save(db); return delay(view(e, null, p_host_token));
@@ -150,12 +175,25 @@
       }
     };
   })();
+  function validTz(t) { try { t = String(t || "").trim().slice(0, 64); if (!t) return null; new Intl.DateTimeFormat("en-AU", { timeZone: t }); return t; } catch { return null; } }
+  const deviceTz = () => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone || null; } catch { return null; } };
   function shuffle(a) { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
 
   // ---------- helpers ----------
   const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-  const fmtDate = iso => new Date(iso).toLocaleString("en-AU", { weekday: "short", day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
-  const fmtLong = iso => new Date(iso).toLocaleString("en-AU", { weekday: "long", day: "numeric", month: "long", hour: "numeric", minute: "2-digit" });
+  // Times show in the party's own time zone (where it happens), with the zone name when it
+  // differs from the viewer's, plus the viewer's local time so nobody turns up 2.5 hours late.
+  function fmtIn(iso, tz, opts) {
+    const o = { ...opts }; if (tz) o.timeZone = tz;
+    try { return new Date(iso).toLocaleString("en-AU", o); } catch { delete o.timeZone; return new Date(iso).toLocaleString("en-AU", o); }
+  }
+  const sameClock = (iso, tz) => !tz || fmtIn(iso, tz, { hour: "numeric", minute: "2-digit", day: "numeric" }) === fmtIn(iso, null, { hour: "numeric", minute: "2-digit", day: "numeric" });
+  const zoneName = (iso, tz) => { try { return new Intl.DateTimeFormat("en-AU", { timeZone: tz, timeZoneName: "short" }).formatToParts(new Date(iso)).find(x => x.type === "timeZoneName")?.value || ""; } catch { return ""; } };
+  const tzOf = x => (x && typeof x === "object" ? x.tz : x) || null;
+  const fmtDate = (iso, ev) => { const tz = tzOf(ev); const s = fmtIn(iso, tz, { weekday: "short", day: "numeric", month: "short", hour: "numeric", minute: "2-digit" }); return sameClock(iso, tz) ? s : `${s} ${zoneName(iso, tz)}`; };
+  const fmtLong = (iso, ev) => { const tz = tzOf(ev); const s = fmtIn(iso, tz, { weekday: "long", day: "numeric", month: "long", hour: "numeric", minute: "2-digit" }); return sameClock(iso, tz) ? s : `${s} ${zoneName(iso, tz)}`; };
+  // "1:30 pm your time" when the viewer is in a different zone; "" otherwise.
+  const yourTime = (iso, ev) => { const tz = tzOf(ev); if (sameClock(iso, tz)) return ""; const sameDay = fmtIn(iso, tz, { day: "numeric" }) === fmtIn(iso, null, { day: "numeric" }); return fmtIn(iso, null, sameDay ? { hour: "numeric", minute: "2-digit" } : { weekday: "short", hour: "numeric", minute: "2-digit" }) + " your time"; };
   const initials = n => String(n).trim().split(/\s+/).slice(0, 2).map(w => w[0]).join("").toUpperCase();
   const eventUrl = slug => new URL(`e.html?s=${encodeURIComponent(slug)}`, location.href).href;
   const homeUrl = () => new URL("./", location.href).href;
@@ -172,11 +210,11 @@
   }
   async function shareLink(e) {
     const url = eventUrl(e.slug);
-    const text = `You're invited to ${e.title} ${THEMES[e.theme]?.emoji || "🎉"} ${fmtDate(e.starts_at)}. Tap to RSVP:`;
+    const text = `You're invited to ${e.title} ${THEMES[e.theme]?.emoji || "🎉"} ${fmtDate(e.starts_at, e)}. Tap to RSVP:`;
     if (navigator.share) { try { await navigator.share({ title: e.title, text, url }); return; } catch (err) { if (err.name === "AbortError") return; } }
     copy(`${text} ${url}`);
   }
-  const whatsappUrl = e => `https://wa.me/?text=${encodeURIComponent(`You're invited to ${e.title} ${THEMES[e.theme]?.emoji || "🎉"} ${fmtDate(e.starts_at)}. Tap to RSVP: ${eventUrl(e.slug)}`)}`;
+  const whatsappUrl = e => `https://wa.me/?text=${encodeURIComponent(`You're invited to ${e.title} ${THEMES[e.theme]?.emoji || "🎉"} ${fmtDate(e.starts_at, e)}. Tap to RSVP: ${eventUrl(e.slug)}`)}`;
 
   function icsFile(e) {
     const d = s => new Date(s).toISOString().replace(/[-:]/g, "").replace(/\.\d{3}/, "");
@@ -191,7 +229,7 @@
   function googleCalUrl(e) {
     const d = s => new Date(s).toISOString().replace(/[-:]/g, "").replace(/\.\d{3}/, "");
     const end = new Date(new Date(e.starts_at).getTime() + 3 * 3600e3).toISOString();
-    return `https://calendar.google.com/calendar/render?action=TEMPLATE&text=${encodeURIComponent(e.title)}&dates=${d(e.starts_at)}/${d(end)}&location=${encodeURIComponent(e.location || "")}&details=${encodeURIComponent(eventUrl(e.slug))}`;
+    return `https://calendar.google.com/calendar/render?action=TEMPLATE&text=${encodeURIComponent(e.title)}&dates=${d(e.starts_at)}/${d(end)}&location=${encodeURIComponent(e.location || "")}&details=${encodeURIComponent(eventUrl(e.slug))}${e.tz ? `&ctz=${encodeURIComponent(e.tz)}` : ""}`;
   }
   const mapsUrl = loc => `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(loc)}`;
 
@@ -217,5 +255,5 @@
     } catch { return null; }
   }
 
-  window.LK = { C, DEMO, THEMES, INK, LABELS, api, store, myName, hostEvents, guestToken, esc, fmtDate, fmtLong, initials, eventUrl, homeUrl, toast, copy, shareLink, whatsappUrl, icsFile, googleCalUrl, mapsUrl, weather };
+  window.LK = { C, DEMO, THEMES, INK, LABELS, api, store, myName, hostEvents, tokens, guestToken, deviceTz, esc, fmtDate, fmtLong, yourTime, initials, eventUrl, homeUrl, toast, copy, shareLink, whatsappUrl, icsFile, googleCalUrl, mapsUrl, weather };
 })();

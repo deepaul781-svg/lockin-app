@@ -15,7 +15,7 @@
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="styles.css?v=2">
+<link rel="stylesheet" href="styles.css?v=3">
 </head>
 <body>
 <div class="wrap">
@@ -86,8 +86,8 @@
   </footer>
 </div>
 
-<script src="config.js?v=2"></script>
-<script src="app.js?v=2"></script>
+<script src="config.js?v=3"></script>
+<script src="app.js?v=3"></script>
 <script>
 (function () {
   const { THEMES, DEMO, api, hostEvents, myName, esc, fmtDate, toast, C } = LK;
@@ -101,7 +101,7 @@
     document.getElementById("mine").classList.remove("hidden");
     document.getElementById("mylist").innerHTML = mine.map(e => {
       const th = THEMES[e.theme] || THEMES.bbq;
-      return `<a href="e.html?s=${encodeURIComponent(e.slug)}#host=${e.host_token}"><span class="e" style="background:linear-gradient(135deg,${th.bg[0]},${th.bg[1]})">${th.emoji}</span><span><b>${esc(e.title)}</b><br><span class="muted small">${fmtDate(e.starts_at)} · you're hosting</span></span></a>`;
+      return `<a href="e.html?s=${encodeURIComponent(e.slug)}#host=${e.host_token}"><span class="e" style="background:linear-gradient(135deg,${th.bg[0]},${th.bg[1]})">${th.emoji}</span><span><b>${esc(e.title)}</b><br><span class="muted small">${fmtDate(e.starts_at, e)} · you're hosting</span></span></a>`;
     }).join("");
   }
 
@@ -147,9 +147,10 @@
     $("go").disabled = true; $("go").textContent = "Making it…";
     try {
       myName.set(host);
-      const p = { title, host_name: host, starts_at: starts.toISOString(), location: $("location").value.trim(), details: $("details").value.trim(), theme, items, chip_in: $("chip").value.trim(), sweep_enabled: $("sweep").checked, rsvp_style: $("classic").checked ? "classic" : "aussie" };
+      const p = { title, host_name: host, starts_at: starts.toISOString(), location: $("location").value.trim(), details: $("details").value.trim(), theme, items, chip_in: $("chip").value.trim(), sweep_enabled: $("sweep").checked, rsvp_style: $("classic").checked ? "classic" : "aussie", tz: LK.deviceTz() };
       const r = await api.createEvent(p);
-      hostEvents.save({ slug: r.slug, host_token: r.host_token, title, starts_at: p.starts_at, theme });
+      hostEvents.save({ slug: r.slug, host_token: r.host_token, title, starts_at: p.starts_at, theme, tz: p.tz });
+      LK.tokens.set(r.slug, LK.tokens.forHost(r.host_token));
       location.href = `e.html?s=${encodeURIComponent(r.slug)}&new=1#host=${r.host_token}`;
     } catch (e) {
       toast(e.message); $("go").disabled = false; $("go").textContent = "Create invite 🎉";

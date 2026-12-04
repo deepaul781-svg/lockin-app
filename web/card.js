@@ -44,7 +44,7 @@
     do { ctx.font = `800 ${size}px ${DISPLAY}`; lines = wrap(ctx, e.title, cw); size -= 6; } while ((lines.length > 3 || lines.some(l => ctx.measureText(l).width > cw)) && size > 50);
     for (const l of lines) text(`800 ${size + 6}px ${DISPLAY}`, l, (size + 6) * 1.12);
     y += 24;
-    ctx.font = `600 44px ${BODY}`; for (const l of wrap(ctx, "🗓  " + fmtLong(e.starts_at), cw)) text(`600 44px ${BODY}`, l, 62);
+    ctx.font = `600 44px ${BODY}`; for (const l of wrap(ctx, "🗓  " + fmtLong(e.starts_at, e), cw)) text(`600 44px ${BODY}`, l, 62);
     if (e.location) { ctx.font = `500 40px ${BODY}`; for (const l of wrap(ctx, "📍 " + e.location, cw).slice(0, 2)) text(`500 40px ${BODY}`, l, 58); }
     if (e.host_name) text(`500 36px ${BODY}`, `Hosted by ${e.host_name}`, 60, 0.75);
     const going = e.counts?.going || 0, pill = going > 1 ? `🔥 ${going} mates locked in` : null;
