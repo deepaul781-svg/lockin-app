@@ -61,7 +61,7 @@ jobs:
             -scheme LockIn \
             -destination "id=$IPHONE" \
             -destination "id=$IPAD" \
-            CODE_SIGNING_ALLOWED=NO 2>&1 | tee test.log | grep -E "Test Case|Executed|error:|\*\* TEST" || true
+            CODE_SIGNING_ALLOWED=NO 2>&1 | tee test.log | grep -iE "test case .*(passed|failed)|executed [0-9]+ test|error:|\*\* TEST" || true
           grep -q "\*\* TEST SUCCEEDED \*\*" test.log
 
   testflight:
