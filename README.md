@@ -23,7 +23,7 @@ Hosts make an invite in 30 seconds, drop the link in the group chat, and mates R
 - WhatsApp, share-sheet and copy-link sharing
 - A private host link to manage the event from any device
 
-**Coming next:** Party Pass and Host+ payments, SMS reminders, shared photo roll, link previews that show each event's own details, footy tipping comp, and AI-painted "type it, we'll make it" invites (a free rule-based version is live in the create form).
+**Coming next:** Party Pass and Host+ payments, SMS reminders, shared photo roll, link previews that show each event's own details, footy tipping comp, and AI-painted "type it, we'll make it" invites (a free rule-based version is in the create form on develop).
 
 ## Setup (one time)
 1. **Database:** create a free project at supabase.com. Open SQL Editor, paste all of `supabase/schema.sql` and press Run. Then go to Project Settings → API and copy the Project URL and the anon/publishable key.
