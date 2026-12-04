@@ -131,6 +131,13 @@ async def failures(p, b):
     check(f"{b}: no audio falls back with an honest message", "music couldn't start" in toast and await pg.evaluate("window.__lkMusic") == "failed:unsupported", toast)
     check(f"{b}: sound button says unavailable", "unavailable" in (await pg.get_attribute("#snd", "aria-label")))
     await ctx.close()
+    # film and music both fail: both messages must stay visible
+    ctx, pg, errs = await page(browser, o, "delete window.AudioContext; delete window.webkitAudioContext;")
+    await pg.goto(BASE + "?film=films/missing.mp4"); await pg.wait_for_function("window.__lkReady === true")
+    await pg.click("#seal", force=True); await pg.wait_for_function("window.__lkOpened === true", timeout=12000)
+    toast = await pg.inner_text("#toast")
+    check(f"{b}: film and music failing together both reported", "film didn't load" in toast and "music couldn't start" in toast)
+    await pg.screenshot(path=f"{OUT}/{b}-9-both-failed.png"); await ctx.close()
     # storage blocked
     ctx, pg, errs = await page(browser, o, "Object.defineProperty(window,'localStorage',{get(){throw new Error('blocked')}});")
     await pg.goto(BASE + "?open=1"); await pg.wait_for_function("window.__lkOpened === true")
