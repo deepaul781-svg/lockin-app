@@ -14,6 +14,7 @@ for f in schema.sql invites.sql; do
   $P -d $DB -f "$ROOT/supabase/$f"   # must be safe to apply twice
 done
 echo "schema.sql and invites.sql each applied twice: OK"
+node "$ROOT/tests/quick_test.js" | tail -1
 python3 "$ROOT/tests/db_test.py" "host=$PGHOST port=$PGPORT dbname=$DB user=postgres"
 WEB=$(mktemp -d); cp -r "$ROOT/web/." "$WEB/"
 sed -i -E "s#SUPABASE_URL: \"[^\"]*\"#SUPABASE_URL: \"http://127.0.0.1:$PORT\"#; s#SUPABASE_ANON_KEY: \"[^\"]*\"#SUPABASE_ANON_KEY: \"local-test\"#" "$WEB/config.js"

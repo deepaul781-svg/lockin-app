@@ -131,6 +131,12 @@ async def main():
         check("no page errors", not errs, "; ".join(errs)[:300])
         # clean up: delete the test event
         await hp.evaluate("async () => { const s = new URLSearchParams(location.search).get('s'); const h = new URLSearchParams(location.hash.slice(1)).get('host') || LK.hostEvents.find(s).host_token; return LK.api.deleteEvent(s, h) }")
+        # ---- "type it, we'll make it" fills the form (no network, no AI) ----
+        await hp.goto(BASE); await hp.wait_for_timeout(300)
+        await hp.fill("#quick", "Sam's 30th at the Royal Hotel on 26/1 7:30pm, $20 each"); await hp.click("#quickGo")
+        got = await hp.evaluate("['title','date','time','location','chip'].map(i => document.getElementById(i).value)")
+        check("quick create fills the form from one line", got == ["Sam's 30th", "2027-01-26", "19:30", "the Royal Hotel", "$20 each"], str(got))
+
         await b.close()
     failed = [n for n, ok in results if not ok]
     print(f"\n{len(results) - len(failed)}/{len(results)} passed")

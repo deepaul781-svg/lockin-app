@@ -44,6 +44,9 @@
 
   <form id="create" class="card" autocomplete="on" novalidate>
     <h2>Make your invite</h2>
+    <label for="quick">Type it, we'll make it ✨</label>
+    <div class="row"><input id="quick" maxlength="300" placeholder="BBQ at mine Saturday 4pm, $20 for meat" enterkeyhint="go"><button type="button" class="btn btn-soft" id="quickGo" style="flex:0 0 auto">Fill it in</button></div>
+    <div class="hint">Or fill in the details yourself below.</div>
     <label>Pick a vibe</label>
     <div class="themes" id="themes" role="group" aria-label="Theme"></div>
 
@@ -88,6 +91,7 @@
 
 <script src="config.js?v=3"></script>
 <script src="app.js?v=3"></script>
+<script src="quick.js?v=3"></script>
 <script>
 (function () {
   const { THEMES, DEMO, api, hostEvents, myName, esc, fmtDate, toast, C } = LK;
@@ -135,6 +139,22 @@
   $("date").value = d.toLocaleDateString("en-CA");
   $("host").value = myName.get();
   pick("bbq");
+
+  // "Type it, we'll make it": fills the form from one line; the host checks it before creating.
+  function quickFill() {
+    const q = LKQuick.parse($("quick").value);
+    if (!$("quick").value.trim()) return;
+    pick(q.theme);
+    if (q.title) { $("title").value = q.title; titleTouched = true; }
+    if (q.date) $("date").value = q.date;
+    if (q.time) $("time").value = q.time;
+    if (q.location) $("location").value = q.location;
+    if (q.chip_in) { $("chip").value = q.chip_in; $("chip").closest("details").open = true; }
+    toast("Filled in. Check it and tweak anything 👇");
+    $("title").scrollIntoView({ behavior: "smooth", block: "center" });
+  }
+  $("quickGo").onclick = quickFill;
+  $("quick").addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); quickFill(); } });
 
   $("create").addEventListener("submit", async ev => {
     ev.preventDefault();
