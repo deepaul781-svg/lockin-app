@@ -54,6 +54,7 @@ async def full_flow(p, b):
     check(f"{b}: envelope ready", True, f"{(time.time()-t0)*1000:.0f} ms after navigation")
     check(f"{b}: guest name on envelope", (await pg.inner_text("#gname2")) == "Priya Sharma")
     await pg.screenshot(path=f"{OUT}/{b}-1-envelope.png")
+    check(f"{b}: closed envelope hides the flap lining", await pg.evaluate("getComputedStyle(document.querySelector('.flap .in')).opacity") == "0")
     await pg.tap("#seal", force=True) if o.get("has_touch") else await pg.click("#seal", force=True)
     await pg.wait_for_timeout(1300)
     await pg.screenshot(path=f"{OUT}/{b}-2-opening.png")
