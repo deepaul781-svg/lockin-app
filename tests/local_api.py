@@ -7,7 +7,8 @@ Usage: python3 tests/local_api.py <port> <web dir> <postgres dsn>
 import json, sys, os, http.server, functools, psycopg
 
 PORT, WEB, DSN = int(sys.argv[1]), sys.argv[2], sys.argv[3]
-ALLOWED = {"create_event", "get_event", "rsvp", "claim_item", "add_comment", "update_event", "draw_sweep", "delete_event"}
+ALLOWED = {"create_event", "get_event", "rsvp", "claim_item", "add_comment", "update_event", "draw_sweep", "delete_event",
+           "list_themes", "get_theme", "create_invite", "update_invite", "get_invite", "invite_rsvp", "host_invite", "delete_invite"}
 
 class H(http.server.SimpleHTTPRequestHandler):
     def log_message(self, *a): pass

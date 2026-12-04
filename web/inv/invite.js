@@ -1,6 +1,6 @@
 /* LockIn Invites: the guest experience. Mount it anywhere with LKInvite.mount(element, options). */
 (function () {
-  const { esc, safeUrl, L, fmtDate, fmtTime, CLASSIC } = window.LK;
+  const { esc, safeUrl, L, fmtDate, fmtTime, CLASSIC, wallTime, zoneNote } = window.LK;
   const F = window.LKFX;
   const FONTS = [
     ["Great Vibes", "Cormorant Garamond", 1], ["Pinyon Script", "Cinzel", .88], ["Parisienne", "Cormorant Garamond", .95],
@@ -107,7 +107,7 @@
           const q = encodeURIComponent([b.name, b.address].filter(Boolean).join(", "));
           const art = theme && theme.assets && theme.assets.venue;
           body = `${art ? `<img class="art" alt="" loading="lazy" src="${esc(art)}">` : ""}<p class="lead"><strong>${esc(b.name)}</strong></p><p>${esc(b.address)}</p>${b.text ? `<p>${esc(b.text)}</p>` : ""}
-            <p>${esc(fmtDate(data.date, data.lang))}${data.time ? " · " + esc(fmtTime(data.time, data.lang)) : ""}</p>
+            <p>${esc(fmtDate(data.date, data.lang))}${data.time ? " · " + esc(fmtTime(data.time, data.lang)) + (zoneNote(data.date, data.time, data.tz) ? " " + esc(zoneNote(data.date, data.time, data.tz)) : "") : ""}</p>
             <div class="btns">${q ? `<a class="b fill" target="_blank" rel="noopener" href="https://www.google.com/maps/dir/?api=1&destination=${q}">${esc(T.directions)}</a><a class="b" target="_blank" rel="noopener" href="https://www.google.com/maps/search/?api=1&query=${q}">${esc(T.maps)}</a>` : ""}<button class="b" type="button" data-ics>${esc(T.calendar)}</button></div>`;
           break;
         }
@@ -149,6 +149,7 @@
           </div>
           ${r.note !== false ? `<label>${esc(T.note)}<textarea name="note" rows="3" maxlength="500">${esc(me.note || "")}</textarea></label>` : ""}
           <button class="b fill" type="submit" style="width:100%;margin-top:2cqw">${esc(ctx.me ? T.update : T.send)}</button>
+          ${opt.myLink ? `<button class="b" type="button" data-mylink="${esc(opt.myLink())}" ${ctx.me ? "" : "hidden"} style="width:100%;margin-top:2cqw;white-space:normal;font-size:.85em">${esc(T.myLink || L.en.myLink)}</button>` : ""}
           <p class="msg" data-msg></p>
         </form></section>`;
     }
@@ -176,6 +177,7 @@
     function wire() {
       sc.querySelectorAll(".days").forEach(d => d.onclick = e => { const b = e.target.closest("[data-day]"); if (!b) return; const sec = d.closest(".sec"); sec.querySelectorAll("[data-day]").forEach(x => x.setAttribute("aria-pressed", x === b)); sec.querySelectorAll("[data-dayp]").forEach(p => p.hidden = p.dataset.dayp !== b.dataset.day); });
       sc.querySelectorAll("[data-ics]").forEach(b => b.onclick = () => downloadICS());
+      sc.querySelectorAll("[data-mylink]").forEach(b => b.onclick = async () => { try { await navigator.clipboard.writeText(b.dataset.mylink); b.textContent = T.copied || L.en.copied; } catch { prompt("", b.dataset.mylink); } });
       const f = sc.querySelector("form.rf"); if (!f) return;
       let att = !(ctx.me && ctx.me.attending === false), n = Math.max(1, (ctx.me && ctx.me.party_size) || 1);
       const max = Math.max(1, Math.min(20, +(data.rsvp && data.rsvp.max_guests) || 1));
@@ -190,6 +192,8 @@
         try {
           if (opt.onRsvp) await opt.onRsvp(p);
           ctx.me = p; msg.textContent = att ? T.sentYes : T.sentNo; btn.textContent = T.update;
+          const ml = f.querySelector("[data-mylink]"); if (ml) ml.hidden = false;
+          if (opt.onSaved) opt.onSaved();
           if (att) { const r = btn.getBoundingClientRect(), R = root.getBoundingClientRect(); fx.burst(r.left - R.left + r.width / 2, r.top - R.top, 160); }
         } catch (err) { msg.textContent = err.message || "Something went wrong."; }
         btn.disabled = false;
@@ -198,8 +202,7 @@
 
     function tick() {
       const el = sc.querySelector("[data-cd]"); if (!el || !data.date) return;
-      const [y, m, d] = data.date.split("-").map(Number), [hh, mm] = (data.time || "12:00").split(":").map(Number);
-      const ms = new Date(y, m - 1, d, hh, mm) - new Date();
+      const ms = wallTime(data.date, data.time, data.tz) - new Date();
       if (ms <= 0) { el.innerHTML = `<div style="grid-column:1/-1"><b>${esc(T.today)}</b></div>`; return; }
       const v = [Math.floor(ms / 864e5), Math.floor(ms % 864e5 / 36e5), Math.floor(ms % 36e5 / 6e4), Math.floor(ms % 6e4 / 1e3)];
       el.innerHTML = v.map((x, i) => `<div><b>${x}</b><small>${esc([T.days, T.hours, T.minutes, T.seconds][i])}</small></div>`).join("");
@@ -207,12 +210,11 @@
 
     function downloadICS() {
       if (!data.date) return;
-      const [y, m, d] = data.date.split("-").map(Number), [hh, mm] = (data.time || "12:00").split(":").map(Number);
-      const s = new Date(y, m - 1, d, hh, mm), e = new Date(s.getTime() + 6 * 36e5), f = x => x.toISOString().replace(/[-:]/g, "").replace(/\.\d{3}/, "");
+      const s = wallTime(data.date, data.time, data.tz), e = new Date(s.getTime() + 6 * 36e5), f = x => x.toISOString().replace(/[-:]/g, "").replace(/\.\d{3}/, "");
       const cl = t => String(t || "").replace(/[\\;,]/g, x => "\\" + x).replace(/\n/g, "\\n");
       const v = (data.blocks || []).find(b => b.type === "venue") || {};
       const ics = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//LockIn//Invites//EN", "BEGIN:VEVENT", `UID:${ctx.slug || Date.now()}@lockin.au`, `DTSTAMP:${f(new Date())}`, `DTSTART:${f(s)}`, `DTEND:${f(e)}`,
-        `SUMMARY:${cl(data.names + " " + (data.title || ""))}`, `LOCATION:${cl([v.name, v.address].filter(Boolean).join(", "))}`, `DESCRIPTION:${cl(location.href)}`, "END:VEVENT", "END:VCALENDAR"].join("\r\n");
+        `SUMMARY:${cl(data.names + " " + (data.title || ""))}`, `LOCATION:${cl([v.name, v.address].filter(Boolean).join(", "))}`, `DESCRIPTION:${cl(location.origin + location.pathname + location.search)}`, "END:VEVENT", "END:VCALENDAR"].join("\r\n");
       const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([ics], { type: "text/calendar" })); a.download = "invitation.ics"; document.body.appendChild(a); a.click(); a.remove();
     }
 

@@ -42,12 +42,22 @@
   const ref = q.get("g") != null && /^\d{1,4}$/.test(q.get("g")) ? +q.get("g") : null;
   if (!slug) { app.innerHTML = '<div class="load">This invitation link is incomplete. Please check it with your host.</div>'; return; }
   try {
-    const r = await LK.api.getInvite(slug, ref);
+    // Private per-invitation reply token. #t= carries it to another device (saved, then removed
+    // from the address bar) or keeps it in the URL when this browser can't store anything.
+    const hashT = new URLSearchParams(location.hash.slice(1)).get("t");
+    if (hashT && /^[0-9a-f]{32}$/.test(hashT)) LK.tokens.set(slug, hashT);
+    let tok = LK.tokens.get(slug) || LK.store.get("lk_guest") || null;
+    let r = await LK.api.getInvite(slug, ref, tok);
+    if (!r.me && !LK.tokens.get(slug)) tok = LK.tokens.fresh();
+    LK.tokens.set(slug, tok);
+    const myLink = () => `${location.origin}${location.pathname}${location.search}#t=${tok}`;
+    const syncHash = mine => { const want = !LK.store.persistent && mine ? "#t=" + tok : ""; if (location.hash !== want) history.replaceState(null, "", location.pathname + location.search + want); };
+    syncHash(!!r.me);
     const guest = r.guest || null;
     const data = r.data || {};
     document.title = `${data.names || "You're"} · invitation`;
     if (data.lang === "hi") document.documentElement.lang = "hi"; if (data.lang === "pa") document.documentElement.lang = "pa";
-    const inv = LKInvite.mount(app, { onRsvp: p => LK.api.rsvp(slug, p) });
+    const inv = LKInvite.mount(app, { onRsvp: p => LK.api.rsvp(slug, p, tok), myLink, onSaved: () => syncHash(true) });
     inv.load(data, r.theme, { slug, me: r.me, guestName: guest && guest.name || "", guestRef: ref, group: (guest && guest.group) || q.get("grp") || "" });
   } catch (e) {
     app.innerHTML = `<div class="load">${LK.esc(e.message || "Could not open this invitation.")}</div>`;

@@ -165,6 +165,7 @@
     const b = $("#save"); b.disabled = true; b.textContent = "Saving…";
     try {
       const d = { ...D(), guests: guestsParsed() };
+      d.tz = LK.validTz(d.tz) || LK.deviceTz() || undefined;
       const themeUuid = /^[0-9a-f-]{36}$/.test(st.themeId) ? st.themeId : null;
       if (!themeUuid) d.classic_theme = st.themeId;
       if (st.slug && st.token) await api.updateInvite(st.slug, st.token, d, themeUuid);

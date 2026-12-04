@@ -2,12 +2,49 @@
 (function () {
   const C = window.LOCKIN_CONFIG || {};
   const LIVE = !!C.SUPABASE_URL;
+  // Some in-app browsers block storage; fall back to memory for this visit.
+  const mem = {};
+  const canStore = (() => { try { localStorage.setItem("lk_probe", "1"); localStorage.removeItem("lk_probe"); return true; } catch { return false; } })();
   const store = {
-    get(k, d) { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch { return d; } },
-    set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} }
+    persistent: canStore,
+    get(k, d) {
+      if (!canStore) return k in mem ? JSON.parse(mem[k]) : d;
+      try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch { return d; }
+    },
+    set(k, v) { mem[k] = JSON.stringify(v); if (canStore) try { localStorage.setItem(k, JSON.stringify(v)); } catch {} }
   };
   const randHex = n => [...crypto.getRandomValues(new Uint8Array(n))].map(b => b.toString(16).padStart(2, "0")).join("");
   const guestToken = () => { let t = store.get("lk_guest"); if (!t) { t = randHex(16); store.set("lk_guest", t); } return t; };
+  // One private reply token per invitation (older replies used lk_guest, which still works).
+  const tokens = {
+    get: slug => store.get("lk_itok", {})[slug] || null,
+    set(slug, t) { const m = store.get("lk_itok", {}); m[slug] = t; store.set("lk_itok", m); },
+    fresh: () => randHex(16)
+  };
+  // Time zones: an invitation's date and time are the party's wall clock in data.tz.
+  const validTz = t => { try { t = String(t || "").trim(); if (!t) return null; new Intl.DateTimeFormat("en-AU", { timeZone: t }); return t; } catch { return null; } };
+  const deviceTz = () => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone || null; } catch { return null; } };
+  const offsetMin = (ms, tz) => {
+    const p = Object.fromEntries(new Intl.DateTimeFormat("en-US", { timeZone: tz, hourCycle: "h23", year: "numeric", month: "numeric", day: "numeric", hour: "numeric", minute: "numeric" }).formatToParts(new Date(ms)).map(x => [x.type, x.value]));
+    return (Date.UTC(+p.year, +p.month - 1, +p.day, +p.hour % 24, +p.minute) - Math.floor(ms / 6e4) * 6e4) / 6e4;
+  };
+  // The real moment of "date time" in zone tz (falls back to this device's zone).
+  function wallTime(date, time, tz) {
+    const [y, m, d] = String(date || "").split("-").map(Number), [hh, mm] = String(time || "12:00").split(":").map(Number);
+    tz = validTz(tz);
+    if (!tz) return new Date(y, m - 1, d, hh, mm);
+    const guess = Date.UTC(y, m - 1, d, hh, mm);
+    let t = guess - offsetMin(guess, tz) * 6e4;
+    t = guess - offsetMin(t, tz) * 6e4;
+    return new Date(t);
+  }
+  // "ACDT" when the viewer is in a different zone from the party; "" otherwise.
+  function zoneNote(date, time, tz) {
+    tz = validTz(tz); if (!tz || !date) return "";
+    const at = wallTime(date, time, tz);
+    if (offsetMin(at.getTime(), tz) === -at.getTimezoneOffset()) return "";
+    try { return new Intl.DateTimeFormat("en-AU", { timeZone: tz, timeZoneName: "short" }).formatToParts(at).find(x => x.type === "timeZoneName").value; } catch { return tz; }
+  }
   const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   const safeUrl = u => /^https:\/\//i.test(String(u || "").trim()) ? String(u).trim() : "";
 
@@ -39,8 +76,8 @@
     getTheme: id => rpc("get_theme", { p_id: id }),
     createInvite: (data, theme) => rpc("create_invite", { p: data, p_theme: theme || null }),
     updateInvite: (slug, token, data, theme) => rpc("update_invite", { p_slug: slug, p_host_token: token, p: data, p_theme: theme || null }),
-    getInvite: (slug, ref) => rpc("get_invite", { p_slug: slug, p_guest_token: guestToken(), p_guest_ref: ref == null ? null : ref }),
-    rsvp: (slug, p) => rpc("invite_rsvp", { p_slug: slug, p_guest_token: guestToken(), p }),
+    getInvite: (slug, ref, tok) => rpc("get_invite", { p_slug: slug, p_guest_token: tok === undefined ? guestToken() : tok, p_guest_ref: ref == null ? null : ref }),
+    rsvp: (slug, p, tok) => rpc("invite_rsvp", { p_slug: slug, p_guest_token: tok || guestToken(), p }),
     host: (slug, token) => rpc("host_invite", { p_slug: slug, p_host_token: token }),
     remove: (slug, token) => rpc("delete_invite", { p_slug: slug, p_host_token: token }),
     paint: body => fn("paint-theme", body),
@@ -53,6 +90,7 @@
       rsvp: "RSVP", replyBy: "Kindly reply by", name: "Full name", phone: "Phone number", email: "Email", attend: "Will you attend?", yes: "Joyfully accept", no: "Regretfully decline",
       guests: "Number of guests (including you)", diet: "Any food allergies or dietary needs?", dietOther: "Other allergies or needs", meal: "Which main course would you like?", song: "Song request for the dance floor",
       note: "A note for the hosts", send: "Send RSVP", sent: "Thank you! Your reply has been sent.", sentYes: "You're locked in! We can't wait to celebrate with you.", sentNo: "Thank you for letting us know. You'll be missed.",
+      myLink: "Copy my private link to change this reply on another device. Anyone with it can change your reply, so keep it to yourself.", copied: "Link copied",
       update: "Update my reply", already: "You have already replied. You can change your answer below.", directions: "Get directions", maps: "Open in Google Maps", calendar: "Add to calendar",
       women: "Women", men: "Men", colours: "Suggested colours", made: "Made with LockIn Invites", today: "Today is the day!", chapter: "Chapter", going: "guests are coming", fill: "Please fill in your name.",
       dietOpts: ["Vegetarian", "Vegan", "Gluten-free", "Lactose-free", "Nut allergy", "Seafood allergy", "Halal", "No beef"] },
@@ -60,12 +98,14 @@
       rsvp: "आपका जवाब", replyBy: "कृपया इस तारीख़ तक जवाब दें", name: "पूरा नाम", phone: "फ़ोन नंबर", email: "ईमेल", attend: "क्या आप आएँगे?", yes: "ज़रूर आएँगे", no: "माफ़ कीजिए, नहीं आ पाएँगे",
       guests: "कुल मेहमान (आप सहित)", diet: "कोई एलर्जी या खान-पान की ज़रूरत?", dietOther: "अन्य एलर्जी या ज़रूरतें", meal: "आप कौन सा मुख्य भोजन लेंगे?", song: "डांस फ़्लोर के लिए गाने की फ़रमाइश",
       note: "मेज़बानों के लिए संदेश", send: "जवाब भेजें", sent: "धन्यवाद! आपका जवाब भेज दिया गया है।", sentYes: "बहुत ख़ुशी हुई! आपके साथ जश्न का इंतज़ार है।", sentNo: "बताने के लिए धन्यवाद। आपकी कमी खलेगी।",
+      myLink: "दूसरे डिवाइस से यह जवाब बदलने के लिए अपना निजी लिंक कॉपी करें। इसे किसी और को न दें।", copied: "लिंक कॉपी हो गया",
       update: "जवाब बदलें", already: "आप जवाब दे चुके हैं। नीचे बदल सकते हैं।", directions: "रास्ता देखें", maps: "Google Maps में खोलें", calendar: "कैलेंडर में जोड़ें",
       women: "महिलाएँ", men: "पुरुष", colours: "सुझाए गए रंग", made: "LockIn Invites से बनाया गया", today: "आज ही वह दिन है!", chapter: "अध्याय", going: "मेहमान आ रहे हैं", fill: "कृपया अपना नाम लिखें।",
       dietOpts: ["शाकाहारी", "वीगन", "ग्लूटेन-फ़्री", "लैक्टोज़-फ़्री", "मेवे से एलर्जी", "सी-फ़ूड से एलर्जी", "हलाल", "बीफ़ नहीं"] },
     pa: { tap: "ਖੋਲ੍ਹਣ ਲਈ ਮੋਹਰ 'ਤੇ ਟੈਪ ਕਰੋ", dear: "ਪਿਆਰੇ", days: "ਦਿਨ", hours: "ਘੰਟੇ", minutes: "ਮਿੰਟ", seconds: "ਸਕਿੰਟ", scroll: "ਹੇਠਾਂ ਵੇਖੋ",
       rsvp: "ਤੁਹਾਡਾ ਜਵਾਬ", replyBy: "ਕਿਰਪਾ ਕਰਕੇ ਇਸ ਤਾਰੀਖ਼ ਤੱਕ ਜਵਾਬ ਦਿਓ", name: "ਪੂਰਾ ਨਾਮ", phone: "ਫ਼ੋਨ ਨੰਬਰ", email: "ਈਮੇਲ", attend: "ਕੀ ਤੁਸੀਂ ਆਓਗੇ?", yes: "ਜ਼ਰੂਰ ਆਵਾਂਗੇ", no: "ਮਾਫ਼ ਕਰਨਾ, ਨਹੀਂ ਆ ਸਕਾਂਗੇ",
       guests: "ਕੁੱਲ ਮਹਿਮਾਨ (ਤੁਹਾਡੇ ਸਮੇਤ)", diet: "ਕੋਈ ਐਲਰਜੀ ਜਾਂ ਖਾਣ-ਪੀਣ ਦੀ ਲੋੜ?", dietOther: "ਹੋਰ ਐਲਰਜੀ ਜਾਂ ਲੋੜਾਂ", meal: "ਤੁਸੀਂ ਕਿਹੜਾ ਮੁੱਖ ਖਾਣਾ ਲਓਗੇ?", song: "ਡਾਂਸ ਫ਼ਲੋਰ ਲਈ ਗੀਤ ਦੀ ਫ਼ਰਮਾਇਸ਼",
+      myLink: "ਹੋਰ ਡਿਵਾਈਸ ਤੋਂ ਇਹ ਜਵਾਬ ਬਦਲਣ ਲਈ ਆਪਣਾ ਨਿੱਜੀ ਲਿੰਕ ਕਾਪੀ ਕਰੋ। ਇਹ ਕਿਸੇ ਹੋਰ ਨੂੰ ਨਾ ਦਿਓ।", copied: "ਲਿੰਕ ਕਾਪੀ ਹੋ ਗਿਆ",
       note: "ਮੇਜ਼ਬਾਨਾਂ ਲਈ ਸੁਨੇਹਾ", send: "ਜਵਾਬ ਭੇਜੋ", sent: "ਧੰਨਵਾਦ! ਤੁਹਾਡਾ ਜਵਾਬ ਭੇਜ ਦਿੱਤਾ ਗਿਆ ਹੈ।", sentYes: "ਬਹੁਤ ਖ਼ੁਸ਼ੀ ਹੋਈ! ਤੁਹਾਡੇ ਨਾਲ ਜਸ਼ਨ ਦੀ ਉਡੀਕ ਹੈ।", sentNo: "ਦੱਸਣ ਲਈ ਧੰਨਵਾਦ। ਤੁਹਾਡੀ ਕਮੀ ਮਹਿਸੂਸ ਹੋਵੇਗੀ।",
       update: "ਜਵਾਬ ਬਦਲੋ", already: "ਤੁਸੀਂ ਜਵਾਬ ਦੇ ਚੁੱਕੇ ਹੋ। ਹੇਠਾਂ ਬਦਲ ਸਕਦੇ ਹੋ।", directions: "ਰਸਤਾ ਵੇਖੋ", maps: "Google Maps ਵਿੱਚ ਖੋਲ੍ਹੋ", calendar: "ਕੈਲੰਡਰ ਵਿੱਚ ਜੋੜੋ",
       women: "ਔਰਤਾਂ", men: "ਮਰਦ", colours: "ਸੁਝਾਏ ਰੰਗ", made: "LockIn Invites ਨਾਲ ਬਣਾਇਆ", today: "ਅੱਜ ਉਹ ਦਿਨ ਹੈ!", chapter: "ਅਧਿਆਇ", going: "ਮਹਿਮਾਨ ਆ ਰਹੇ ਹਨ", fill: "ਕਿਰਪਾ ਕਰਕੇ ਆਪਣਾ ਨਾਮ ਲਿਖੋ।",
@@ -144,5 +184,5 @@
   const fmtDate = (v, lang, o) => { if (!v) return ""; const [y, m, d] = v.split("-").map(Number); if (!y) return ""; return new Date(y, m - 1, d).toLocaleDateString(lang === "en" ? "en-AU" : lang + "-IN", o || { weekday: "long", day: "numeric", month: "long", year: "numeric" }); };
   const fmtTime = (v, lang) => { if (!v) return ""; const [h, m] = v.split(":").map(Number); return new Date(2000, 0, 1, h, m).toLocaleTimeString(lang === "en" ? "en-AU" : lang + "-IN", { hour: "numeric", minute: "2-digit" }); };
 
-  window.LK = { C, LIVE, api, store, esc, safeUrl, guestToken, randHex, L, LANGS, BLOCKS, OCCASIONS, starter, CLASSIC, fmtDate, fmtTime };
+  window.LK = { C, LIVE, api, store, esc, safeUrl, guestToken, tokens, validTz, deviceTz, wallTime, zoneNote, randHex, L, LANGS, BLOCKS, OCCASIONS, starter, CLASSIC, fmtDate, fmtTime };
 })();
