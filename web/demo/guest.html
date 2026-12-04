@@ -35,7 +35,7 @@ a{color:var(--ink)}
 .hint,.skiplink{transition:opacity .4s}
 .greet small{display:block;font:600 12px/1 var(--ui);letter-spacing:.32em;text-transform:uppercase;color:var(--soft)}
 .greet b{display:block;font:400 clamp(34px,10vw,52px)/1.15 var(--script);color:var(--ink);margin-top:10px}
-.env{--w:min(88vw,440px,62svh * 1.45);position:relative;width:var(--w);aspect-ratio:1.45;border:0;padding:0;background:none;cursor:pointer;perspective:1400px;-webkit-tap-highlight-color:transparent;
+.env{overflow:visible;--w:min(88vw,440px,62svh * 1.45);position:relative;width:var(--w);aspect-ratio:1.45;border:0;padding:0;background:none;cursor:pointer;perspective:1400px;-webkit-tap-highlight-color:transparent;
   filter:drop-shadow(0 22px 30px rgba(95,122,107,.22)) drop-shadow(0 4px 6px rgba(95,122,107,.12));animation:float 5s ease-in-out infinite}
 @keyframes float{50%{transform:translateY(-6px) rotate(-.4deg)}}
 .env>*{position:absolute;inset:0;border-radius:6px}
@@ -178,7 +178,7 @@ details.demo .b[aria-pressed=true]{background:var(--sage2);border-color:#6f9a83}
 <body>
 <div id="stage" role="region" aria-label="Your invitation envelope">
   <div class="greet"><small>You have a letter from</small><b>Mia &amp; Theo</b></div>
-  <button class="env" id="env" type="button" aria-describedby="hint">
+  <div class="env" id="env" role="button" tabindex="0" aria-describedby="hint">
     <div class="back"></div>
     <div class="card"><i>Together with their families</i><b>Mia &amp; Theo</b><span>20 March 2027</span></div>
     <div class="pocket"></div>
@@ -187,7 +187,7 @@ details.demo .b[aria-pressed=true]{background:var(--sage2);border-color:#6f9a83}
     <div class="seal" id="seal"></div>
     <span class="tapring"></span>
     <span class="vh">Open your invitation from Mia and Theo</span>
-  </button>
+  </div>
   <div class="hint" id="hint">Tap the seal to open<span class="st" id="replyHint" hidden></span></div>
   <button class="skiplink" id="skip" type="button">Open without the animation</button>
 </div>
@@ -486,7 +486,7 @@ details.demo .b[aria-pressed=true]{background:var(--sage2);border-color:#6f9a83}
   let opened = false;
   async function open(skipAnim) {
     if (opened) return; opened = true;
-    $("#env").disabled = true;
+    $("#env").setAttribute("aria-disabled", "true"); $("#env").tabIndex = -1;
     music.start();
     const film = Q.get("film");
     if (film && !skipAnim && motion === "full" && speed === "full") {
@@ -509,6 +509,7 @@ details.demo .b[aria-pressed=true]{background:var(--sage2);border-color:#6f9a83}
     petals.start(); tick(); window.__lkOpened = true;
   }
   $("#env").onclick = () => open(false);
+  $("#env").onkeydown = e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); open(false); } };  /* a div, not a <button>: Safari clips a button's contents to its box */
   $("#skip").onclick = () => open(true);
   $("#again").onclick = () => { location.reload(); };
 
