@@ -1,0 +1,80 @@
+PASS  chromium: envelope ready  66 ms after navigation
+PASS  chromium: guest name on envelope
+PASS  chromium: keyboard opens the envelope; flap and card rise above it  [True, True]
+PASS  chromium: closed envelope hides the flap lining
+PASS  chromium: invitation shows names, date and place
+PASS  chromium: music state reported truthfully  playing
+PASS  chromium: directions link
+PASS  chromium: RSVP asks to choose attendance
+PASS  chromium: RSVP sent and confirmed
+PASS  chromium: reply remembered after reload  Your reply is saved: you're coming, 2 guests
+PASS  chromium: hero shows saved reply
+PASS  chromium: edit form keeps earlier answers
+PASS  chromium: guest-count hidden when declining
+PASS  chromium: edited reply saved
+PASS  chromium: no page errors
+PASS  chromium: reduced motion detected
+PASS  chromium: reduced motion opens without the envelope animation  91 ms
+PASS  chromium: reduced motion: no floating or petals
+PASS  chromium: missing film falls back with an honest message  The opening film didn't load, so we've opened your invitation without it.
+PASS  chromium: no audio falls back with an honest message  The music couldn't start on this device, so the invitation is playing silently. Everything else works.
+PASS  chromium: sound button says unavailable
+PASS  chromium: film and music failing together both reported
+PASS  chromium: blocked storage is admitted, not hidden
+PASS  chromium: replies close after the deadline
+PASS  webkit: envelope ready  174 ms after navigation
+PASS  webkit: guest name on envelope
+PASS  webkit: keyboard opens the envelope; flap and card rise above it  [True, True]
+PASS  webkit: closed envelope hides the flap lining
+PASS  webkit: invitation shows names, date and place
+PASS  webkit: music state reported truthfully  playing
+PASS  webkit: directions link
+PASS  webkit: RSVP asks to choose attendance
+PASS  webkit: RSVP sent and confirmed
+PASS  webkit: reply remembered after reload  Your reply is saved: you're coming, 2 guests
+PASS  webkit: hero shows saved reply
+PASS  webkit: edit form keeps earlier answers
+PASS  webkit: guest-count hidden when declining
+PASS  webkit: edited reply saved
+PASS  webkit: no page errors
+PASS  webkit: reduced motion detected
+PASS  webkit: reduced motion opens without the envelope animation  549 ms
+PASS  webkit: reduced motion: no floating or petals
+PASS  webkit: missing film falls back with an honest message  The opening film didn't load, so we've opened your invitation without it.
+PASS  webkit: no audio falls back with an honest message  The music couldn't start on this device, so the invitation is playing silently. Everything else works.
+PASS  webkit: sound button says unavailable
+PASS  webkit: film and music failing together both reported
+PASS  webkit: blocked storage is admitted, not hidden
+PASS  webkit: replies close after the deadline
+PASS  firefox: envelope ready  170 ms after navigation
+PASS  firefox: guest name on envelope
+PASS  firefox: keyboard opens the envelope; flap and card rise above it  [True, True]
+PASS  firefox: closed envelope hides the flap lining
+PASS  firefox: invitation shows names, date and place
+PASS  firefox: music state reported truthfully  failed:blocked
+PASS  firefox: directions link
+PASS  firefox: RSVP asks to choose attendance
+PASS  firefox: RSVP sent and confirmed
+PASS  firefox: reply remembered after reload  Your reply is saved: you're coming, 2 guests
+PASS  firefox: hero shows saved reply
+PASS  firefox: edit form keeps earlier answers
+PASS  firefox: guest-count hidden when declining
+PASS  firefox: edited reply saved
+PASS  firefox: no page errors
+PASS  firefox: reduced motion detected
+PASS  firefox: reduced motion opens without the envelope animation  93 ms
+PASS  firefox: reduced motion: no floating or petals
+PASS  firefox: missing film falls back with an honest message  The opening film didn't load, so we've opened your invitation without it.
+The music couldn't start on this device, so the invitation is playing silently. Everything else works.
+PASS  firefox: no audio falls back with an honest message  The music couldn't start on this device, so the invitation is playing silently. Everything else works.
+PASS  firefox: sound button says unavailable
+PASS  firefox: film and music failing together both reported
+PASS  firefox: blocked storage is admitted, not hidden
+PASS  firefox: replies close after the deadline
+PASS  chromium slow 3G: envelope ready in under 3 s  1360 ms
+PASS  page weight (one file, no images or audio to download)  46.7 KB
+PASS  chromium slow 3G: invitation opens
+PASS  chromium offline: reply still saved on device
+PASS  chromium fast mode: shorter opening, no petals  1203 ms
+
+77 passed, 0 failed
