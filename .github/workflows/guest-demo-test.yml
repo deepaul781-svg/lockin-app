@@ -1,0 +1,39 @@
+name: Guest demo tests (preview)
+
+# Runs only for the preview branch. Nothing is deployed and no secrets are used.
+on:
+  push:
+    branches: ['preview/guest-demo']
+    paths: ['web/demo/**', 'scripts/demo-tests/**', '.github/workflows/guest-demo-test.yml']
+
+permissions:
+  contents: write
+
+concurrency:
+  group: guest-demo-test
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install Playwright with Chromium, WebKit and Firefox
+        run: |
+          pip install playwright==1.55.0
+          python -m playwright install --with-deps chromium webkit firefox
+      - name: Run the guest flow on three engines
+        env:
+          BROWSERS: chromium,webkit,firefox
+        run: python scripts/demo-tests/guest_demo_test.py web evidence
+      - name: Save evidence to the evidence branch
+        if: always()
+        run: |
+          cd evidence
+          git init -q -b evidence && git add -A
+          git -c user.name="LockIn tests" -c user.email="tests@lockin.invalid" commit -qm "Guest demo evidence for ${GITHUB_SHA::7}"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" evidence:preview/guest-demo-evidence
